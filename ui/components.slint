@@ -1,5 +1,5 @@
 import { Button, CheckBox, ComboBox, SpinBox } from "std-widgets.slint";
-import { Control, ControlKind, Dashboard } from "dashboard-state.slint";
+import { Control, ControlId, ControlKind, Dashboard } from "dashboard-state.slint";
 
 export global Colors {
     out property<color> base: #181513;
@@ -14,7 +14,7 @@ export global Colors {
 
 export component SectionTitle inherits Text {
     color: Colors.text;
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 650;
 }
 
@@ -28,14 +28,14 @@ export component Pill inherits Rectangle {
     in property<string> caption;
     in property<bool> active;
     background: root.active ? #25352a : #332921;
-    border-radius: 12px;
-    min-height: 27px;
-    max-height: 27px;
-    min-width: label.preferred-width + 20px;
+    border-radius: 8px;
+    min-height: 22px;
+    max-height: 22px;
+    min-width: label.preferred-width + 14px;
     label := Text {
         text: root.caption;
         color: root.active ? Colors.green : Colors.secondary;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 650;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -43,13 +43,13 @@ export component Pill inherits Rectangle {
 }
 
 export component Panel inherits Rectangle {
-    in property<length> gap: 12px;
+    in property<length> gap: 7px;
     background: Colors.surface;
     border-color: Colors.outline;
     border-width: 1px;
-    border-radius: 14px;
+    border-radius: 10px;
     VerticalLayout {
-        padding: 18px;
+        padding: 11px;
         spacing: root.gap;
         @children
     }
@@ -57,13 +57,13 @@ export component Panel inherits Rectangle {
 
 export component ControlLine inherits HorizontalLayout {
     in property<Control> setting;
-    min-height: 33px;
-    max-height: 33px;
-    spacing: 12px;
+    min-height: root.visible ? 28px : 0px;
+    max-height: self.min-height;
+    spacing: 7px;
     Text {
         text: root.setting.label;
         color: root.setting.available ? Colors.text : Colors.secondary;
-        font-size: 13px;
+        font-size: 12px;
         vertical-alignment: center;
         horizontal-stretch: 1;
     }
@@ -74,7 +74,7 @@ export component ControlLine inherits HorizontalLayout {
         toggled => { Dashboard.change-control(root.setting.id, self.checked ? 1 : 0); }
     }
     if root.setting.kind == ControlKind.choice: ComboBox {
-        min-width: 158px;
+        min-width: 145px;
         model: root.setting.choices;
         current-index: root.setting.value;
         enabled: root.setting.available;
@@ -82,7 +82,7 @@ export component ControlLine inherits HorizontalLayout {
         selected => { Dashboard.change-control(root.setting.id, self.current-index); }
     }
     if root.setting.kind == ControlKind.number: SpinBox {
-        min-width: 88px;
+        min-width: 76px;
         minimum: root.setting.minimum;
         maximum: root.setting.maximum;
         value: root.setting.value;
@@ -91,7 +91,7 @@ export component ControlLine inherits HorizontalLayout {
         edited(value) => { Dashboard.change-control(root.setting.id, value); }
     }
     if root.setting.kind == ControlKind.shortcut: Button {
-        min-width: 100px;
+        min-width: 88px;
         text: root.setting.hint;
         accessible-label: root.setting.label;
         clicked => { Dashboard.change-control(root.setting.id, 0); }
@@ -99,27 +99,35 @@ export component ControlLine inherits HorizontalLayout {
 }
 
 export component ControlPanel inherits Panel {
-    gap: 7px;
+    gap: 4px;
     in property<string> heading;
     in property<[Control]> controls;
-    in property<bool> show-status;
+    in property<bool> show-toggle;
+    in property<ControlId> toggle-id;
     in property<bool> running;
     HorizontalLayout {
-        min-height: 29px;
-        max-height: 29px;
+        min-height: 24px;
+        max-height: 24px;
         spacing: 8px;
         SectionTitle {
             text: root.heading;
             horizontal-stretch: 1;
             vertical-alignment: center;
         }
-        if root.show-status: Pill {
-            caption: root.running ? "Enabled" : "Standby";
-            active: root.running;
+        if root.show-toggle: CheckBox {
+            text: "On";
+            checked: root.running;
+            accessible-label: root.heading + " enabled";
+            toggled => { Dashboard.change-control(root.toggle-id, self.checked ? 1 : 0); }
         }
     }
     Rectangle { height: 1px; background: Colors.outline; }
-    for setting in root.controls: ControlLine { setting: setting; }
+    for setting in root.controls: ControlLine {
+        setting: setting;
+        visible: !(root.show-toggle && setting.id == root.toggle-id)
+            && (setting.available || (setting.id != ControlId.left-average
+                && setting.id != ControlId.left-min && setting.id != ControlId.left-max));
+    }
     Rectangle { vertical-stretch: 1; }
 }
 
@@ -127,9 +135,10 @@ export component NavButton inherits Rectangle {
     in property<string> text;
     in property<bool> active;
     callback clicked;
-    min-height: 40px;
-    max-height: 40px;
-    border-radius: 8px;
+    min-height: 30px;
+    max-height: 30px;
+    min-width: caption.preferred-width + 16px;
+    border-radius: 6px;
     border-width: 1px;
     border-color: keyboard.has-focus ? Colors.amber : transparent;
     background: root.active ? #493223 : hit.has-hover ? #2c231d : transparent;
@@ -138,25 +147,15 @@ export component NavButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     forward-focus: keyboard;
 
-    if root.active: Rectangle {
-        x: 8px;
-        y: 12px;
-        width: 3px;
-        height: parent.height - 24px;
-        border-radius: 2px;
-        background: Colors.amber;
-    }
-    Text {
-        x: 20px;
-        width: parent.width - 30px;
+    caption := Text {
         text: root.text;
         color: root.active ? Colors.amber : Colors.secondary;
         font-weight: root.active ? 650 : 500;
+        font-size: 13px;
+        horizontal-alignment: center;
         vertical-alignment: center;
     }
     keyboard := FocusScope {
-        width: parent.width;
-        height: parent.height;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == " ") {
                 if (!event.repeat) { root.clicked(); }
@@ -166,8 +165,6 @@ export component NavButton inherits Rectangle {
         }
     }
     hit := TouchArea {
-        width: parent.width;
-        height: parent.height;
         mouse-cursor: pointer;
         clicked => {
             keyboard.focus();

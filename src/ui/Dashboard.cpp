@@ -200,7 +200,15 @@ std::vector<Binding> left_controls(const std::shared_ptr<TextModel>& modes, cons
         dynamic_limit(Id::LeftMax, "Maximum CPS", maxcps, mincps, false),
         std::move(average),
         toggle(Id::LeftOneSlider, "Use average CPS", one_slider),
-        toggle(Id::LeftHigher, "Prefer higher CPS", higher_cps),
+    };
+}
+
+std::vector<Binding> left_options()
+{
+    using namespace clicker;
+    return {
+        toggle(Id::LeftHigher, "Prefer higher CPS", higher_cps, {},
+               [] { return randomization_mode != no_randomizations; }),
         toggle(Id::LeftExtended, "Extended CPS range", blatant_mode, [](bool on) {
             blatant_mode = on;
             if (!on)
@@ -225,6 +233,13 @@ std::vector<Binding> right_controls(const std::shared_ptr<TextModel>& modes, con
         choice(Id::RightTiming, "Timing", randomization_mode, timings),
         limit(Id::RightMin, "Minimum CPS", right_mincps, right_maxcps, true, 5, 90),
         limit(Id::RightMax, "Maximum CPS", right_maxcps, right_mincps, false, 5, 90),
+    };
+}
+
+std::vector<Binding> right_options()
+{
+    using namespace clicker::r;
+    return {
         toggle(Id::RightInventory, "Allow visible cursor", right_inventory, [](bool on) {
             right_inventory = on;
             if (!on)
@@ -429,6 +444,8 @@ public:
               ControlGroup(input_controls()),
               ControlGroup(jitter_controls()),
               ControlGroup(appearance_controls()),
+              ControlGroup(left_options()),
+              ControlGroup(right_options()),
           }
     {
         data_.set_version(app_version);
@@ -441,6 +458,8 @@ public:
         data_.set_input_controls(groups_[6].model);
         data_.set_jitter_controls(groups_[7].model);
         data_.set_appearance_controls(groups_[8].model);
+        data_.set_left_options(groups_[9].model);
+        data_.set_right_options(groups_[10].model);
         data_.set_hotbar(hotbar_);
         data_.set_hotbar_available(options_found);
         WireCallbacks();
@@ -759,7 +778,7 @@ private:
     const Dashboard& data_;
     std::shared_ptr<TextModel> activation_;
     std::shared_ptr<TextModel> timings_;
-    std::array<ControlGroup, 9> groups_;
+    std::array<ControlGroup, 11> groups_;
     std::shared_ptr<slint::VectorModel<bool>> hotbar_ =
         std::make_shared<slint::VectorModel<bool>>(std::vector<bool>(9));
     std::vector<fs::path> profiles_;

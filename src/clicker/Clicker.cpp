@@ -4,12 +4,12 @@
 #include "app/AppState.h"
 #include "audio/SoundPlayer.h"
 #include "audio/SoundSettings.h"
-#include "clicker/ClickerSettings.h"
 #include "clicker/Jitter.h"
 #include "common/Helpers.h"
 #include "input/MouseHook.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace
 {
@@ -22,18 +22,57 @@ struct ClickTiming
     microseconds hold;
 };
 
-ClickTiming choose_timing(const Clicker::Settings& settings)
+struct CpsRange
 {
-    const auto minimum = static_cast<float>(std::max(1, settings.min_cps));
-    const auto maximum = static_cast<float>(std::max(settings.max_cps, settings.min_cps));
-    float cps = biscotto::random_float(minimum, std::max(minimum, maximum));
-    if (settings.prefer_higher_cps)
-        cps = std::max(cps, biscotto::random_float(minimum, std::max(minimum, maximum)));
+    int minimum = 0;
+    int maximum = 0;
+    biscotto::clicker::TimingMode mode = biscotto::clicker::randomizations;
+    bool prefer_higher = false;
 
-    const int period = static_cast<int>(1000000.0f / cps);
-    const float hold_fraction = settings.extra_randomizations ? biscotto::random_float(0.35f, 0.65f) : 0.5f;
-    return {microseconds(period), microseconds(static_cast<int>(period * hold_fraction))};
-}
+    bool operator==(const CpsRange&) const = default;
+};
+
+class ClickPacing
+{
+public:
+    ClickTiming Next(const Clicker::Settings& settings, steady_clock::time_point now)
+    {
+        using namespace biscotto::clicker;
+        const int minimum = std::max(1, settings.min_cps);
+        const CpsRange range{minimum, std::max(minimum, settings.max_cps), settings.timing_mode,
+                             settings.prefer_higher_cps};
+        if (range != active_range_ || now >= next_sample_)
+        {
+            double cps = std::midpoint(double(range.minimum), double(range.maximum));
+            if (range.mode != no_randomizations)
+            {
+                cps = biscotto::random_int(range.minimum, range.maximum);
+                if (range.prefer_higher)
+                    cps = std::max(cps, double(biscotto::random_int(range.minimum, range.maximum)));
+            }
+
+            active_range_ = range;
+            period_ = microseconds(static_cast<int>(1'000'000.0 / cps));
+            // Keep each sampled rate long enough to show up on a CPS meter.
+            next_sample_ = now + seconds(1);
+        }
+
+        const auto hold = settings.timing_mode == extra_randomizations
+            ? duration_cast<microseconds>(period_ * biscotto::random_float(0.35f, 0.65f))
+            : period_ / 2;
+        return {period_, hold};
+    }
+
+    void Reset()
+    {
+        next_sample_ = steady_clock::time_point::min();
+    }
+
+private:
+    CpsRange active_range_;
+    steady_clock::time_point next_sample_ = steady_clock::time_point::min();
+    microseconds period_{};
+};
 
 bool hotkey_is_down(int virtual_key)
 {
@@ -43,30 +82,33 @@ bool hotkey_is_down(int virtual_key)
 }
 }
 
-Clicker::Clicker(int mouse_button) : mouse_button_(mouse_button)
+Clicker::Clicker(int mouse_button)
+    : mouse_button_(mouse_button), stop_event_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
 {
 }
 
 Clicker::~Clicker()
 {
     StopThread();
+    if (stop_event_)
+        CloseHandle(stop_event_);
 }
 
 void Clicker::StartThread()
 {
     if (thread_.joinable())
         return;
+    if (stop_event_)
+        ResetEvent(stop_event_);
     running_ = true;
     thread_ = std::thread(&Clicker::Run, this);
 }
 
 void Clicker::StopThread()
 {
-    {
-        std::lock_guard lock(mutex_);
-        running_ = false;
-    }
-    cv_.notify_one();
+    running_ = false;
+    if (stop_event_)
+        SetEvent(stop_event_);
     if (thread_.joinable())
         thread_.join();
 }
@@ -134,15 +176,43 @@ bool Clicker::SendButton(const Settings& settings, bool down) const
     return PostMessageW(settings.target, message, keys, MAKELPARAM(position.x, position.y)) != FALSE;
 }
 
-bool Clicker::WaitUntil(steady_clock::time_point deadline)
+void Clicker::WaitUntil(steady_clock::time_point deadline, HANDLE timer)
 {
-    std::unique_lock lock(mutex_);
-    return !cv_.wait_until(lock, deadline, [this] { return !running_; });
+    const auto remaining = deadline - steady_clock::now();
+    if (!running_ || remaining <= steady_clock::duration::zero())
+        return;
+
+    if (!stop_event_)
+    {
+        std::this_thread::sleep_until(deadline);
+        return;
+    }
+
+    if (timer)
+    {
+        using timer_ticks = duration<LONGLONG, std::ratio<1, 10'000'000>>;
+        LARGE_INTEGER due{};
+        due.QuadPart = -ceil<timer_ticks>(remaining).count();
+        if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE))
+        {
+            const HANDLE handles[] = {stop_event_, timer};
+            const DWORD result = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+            if (result != WAIT_FAILED)
+                return;
+        }
+    }
+
+    WaitForSingleObject(stop_event_, static_cast<DWORD>(ceil<milliseconds>(remaining).count()));
 }
 
 void Clicker::Run()
 {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    const std::unique_ptr<void, decltype(&CloseHandle)> timer(
+        CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                               TIMER_MODIFY_STATE | SYNCHRONIZE),
+        CloseHandle);
+    ClickPacing pacing;
     HWND last_target = nullptr;
     bool physical_press_in_progress = false;
     while (running_)
@@ -156,18 +226,19 @@ void Clicker::Run()
         if (!CanClick(settings))
         {
             physical_press_in_progress = false;
-            WaitUntil(steady_clock::now() + milliseconds(8));
+            pacing.Reset();
+            WaitUntil(steady_clock::now() + milliseconds(8), nullptr);
             continue;
         }
 
-        const auto timing = choose_timing(settings);
+        const auto timing = pacing.Next(settings, steady_clock::now());
         if (settings.activation_mode == 0 &&
             (!physical_press_in_progress || last_target != settings.target))
         {
             // The physical press already generated a click.
             physical_press_in_progress = true;
             last_target = settings.target;
-            WaitUntil(steady_clock::now() + timing.period);
+            WaitUntil(steady_clock::now() + timing.period, timer.get());
             continue;
         }
         physical_press_in_progress = settings.activation_mode == 0;
@@ -175,7 +246,7 @@ void Clicker::Run()
         const auto started = steady_clock::now();
         if (!SendButton(settings, true))
         {
-            WaitUntil(started + timing.period);
+            WaitUntil(started + timing.period, timer.get());
             continue;
         }
 
@@ -185,11 +256,11 @@ void Clicker::Run()
         if (settings.jitter)
             p_Jitter->DoJitter();
 
-        WaitUntil(started + timing.hold);
+        WaitUntil(started + timing.hold, timer.get());
         SendButton(settings, false);
         if (!sounds.second.empty())
             p_SoundPlayer->TriggerSoundPlay(sounds.second);
-        WaitUntil(started + timing.period);
+        WaitUntil(started + timing.period, timer.get());
     }
 }
 
@@ -200,9 +271,10 @@ void biscotto::clicker::publish_settings()
     left.native_input = misc::use_mouse_event || misc::target_uses_native_input;
     left.activation_mode = selected_enable_option;
     left.hotkey = keycode;
-    left.min_cps = one_slider ? std::max(5, cps - 1) : mincps;
-    left.max_cps = one_slider ? std::min(20, cps + 1) : maxcps;
-    left.extra_randomizations = randomization_mode == extra_randomizations;
+    left.timing_mode = static_cast<TimingMode>(randomization_mode);
+    const int cps_variation = left.timing_mode == no_randomizations ? 0 : 1;
+    left.min_cps = one_slider ? std::max(5, cps - cps_variation) : mincps;
+    left.max_cps = one_slider ? std::min(20, cps + cps_variation) : maxcps;
     left.prefer_higher_cps = higher_cps;
     left.allow_visible_cursor = inventory;
     left.lock_on_right_button = rmb_lock;
@@ -218,7 +290,7 @@ void biscotto::clicker::publish_settings()
     right.hotkey = r::right_keycode;
     right.min_cps = r::right_mincps;
     right.max_cps = r::right_maxcps;
-    right.extra_randomizations = r::randomization_mode == extra_randomizations;
+    right.timing_mode = static_cast<TimingMode>(r::randomization_mode);
     right.allow_visible_cursor = r::right_inventory || r::right_only_inventory;
     right.require_visible_cursor = r::right_only_inventory;
     right.jitter = left.jitter;

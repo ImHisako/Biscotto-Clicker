@@ -7,9 +7,15 @@
 namespace biscotto
 {
     namespace clicker {
-        inline constexpr int randomizations = 0;
-        inline constexpr int extra_randomizations = 1;
-        inline constexpr const char* randomization_options[]{ "Randomizations", "Extra Randomizations" };
+        enum TimingMode
+        {
+            randomizations = 0,
+            extra_randomizations = 1,
+            no_randomizations = 2,
+        };
+        inline constexpr const char* randomization_options[]{
+            "Randomizations", "Extra Randomizations", "No Randomizations",
+        };
 
         namespace r {
             inline bool right_enabled = false;

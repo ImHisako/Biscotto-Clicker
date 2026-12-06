@@ -1,10 +1,11 @@
 #pragma once
 
+#include "clicker/ClickerSettings.h"
+
 #include <Windows.h>
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -20,7 +21,7 @@ public:
         int hotkey = 0;
         int min_cps = 10;
         int max_cps = 15;
-        bool extra_randomizations = false;
+        biscotto::clicker::TimingMode timing_mode = biscotto::clicker::randomizations;
         bool prefer_higher_cps = false;
         bool allow_visible_cursor = false;
         bool require_visible_cursor = false;
@@ -42,12 +43,12 @@ private:
     void Run();
     bool CanClick(const Settings& settings) const;
     bool SendButton(const Settings& settings, bool down) const;
-    bool WaitUntil(std::chrono::steady_clock::time_point deadline);
+    void WaitUntil(std::chrono::steady_clock::time_point deadline, HANDLE timer);
 
     const int mouse_button_;
     Settings settings_;
     std::mutex mutex_;
-    std::condition_variable cv_;
+    const HANDLE stop_event_;
     std::atomic_bool running_{false};
     std::thread thread_;
 };

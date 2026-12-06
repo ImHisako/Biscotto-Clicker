@@ -131,9 +131,11 @@ void validate_settings()
     clickrecorder::skip_delay = std::max(clickrecorder::skip_delay, 0.0);
     clicker::selected_enable_option = std::clamp(clicker::selected_enable_option, 0, 2);
     clicker::r::right_selected_enable_option = std::clamp(clicker::r::right_selected_enable_option, 0, 2);
-    if (clicker::randomization_mode != clicker::extra_randomizations)
+    if (clicker::randomization_mode < clicker::randomizations ||
+        clicker::randomization_mode > clicker::no_randomizations)
         clicker::randomization_mode = clicker::randomizations;
-    if (clicker::r::randomization_mode != clicker::extra_randomizations)
+    if (clicker::r::randomization_mode < clicker::randomizations ||
+        clicker::r::randomization_mode > clicker::no_randomizations)
         clicker::r::randomization_mode = clicker::randomizations;
     misc::selected_click_window = std::clamp(misc::selected_click_window, 0, 2);
 }
