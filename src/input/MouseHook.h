@@ -5,6 +5,8 @@
 
 namespace biscotto::input
 {
+bool mouse_button_is_down(int virtual_key);
+
 class MouseHook
 {
 public:

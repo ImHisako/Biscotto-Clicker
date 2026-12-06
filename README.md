@@ -22,6 +22,12 @@ The executable is written to `bin/Release/BiscottoClicker.exe`. To regenerate th
 
 Keep profile files next to the executable. The **configs** tab lists both `.biscotto` and legacy `.toad` profiles. Saving a legacy profile creates a `.biscotto` copy. New profiles use `.biscotto`. Place `.wav` and `.raw` click sounds beside the executable. Recordings use `.txt` by default, with a custom extension available from the recorder tab.
 
+## Click timing and target windows
+
+The left and right clickers each have a timing dropdown. **Randomizations** varies the click interval within the configured CPS range and divides each cycle equally between press and release. **Extra Randomizations** also varies how much of each cycle the button stays down. Profiles save both choices independently.
+
+Under **Misc**, choose **Minecraft** to detect the focused Minecraft Java window or choose **Custom Window** to pick an instance by title. The picker also shows the window class and process ID. Minecraft 1.7.10 uses LWJGL 2, intermediate releases use GLFW, and [Minecraft Java 26.3 uses SDL3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3). The clickers run only while the selected window is in the foreground. SDL3 targets automatically use Windows input.
+
 ## Source layout
 
 | Folder | Responsibility |

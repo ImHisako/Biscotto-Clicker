@@ -17,6 +17,13 @@ namespace biscotto::ui
 {
 namespace
 {
+void render_randomization_choice(int& selection)
+{
+    ImGui::SetNextItemWidth(-1);
+    ImGui::Combo("##ClickTiming", &selection, clicker::randomization_options,
+                 IM_ARRAYSIZE(clicker::randomization_options));
+}
+
 void render_left_clicker()
 {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 3.5f));
@@ -41,9 +48,8 @@ void render_left_clicker()
         input::begin_key_binding(clicker::key, clicker::keycode);
 
     ImGui::Combo("##EnableOptions", &clicker::selected_enable_option, clicker::enable_options, IM_ARRAYSIZE(clicker::enable_options));
+    render_randomization_choice(clicker::randomization_mode);
     ImGui::Spacing();
-
-    if (misc::use_mouse_event && clicker::selected_enable_option == 0) clicker::selected_enable_option = 1;
 
     if (clicker::one_slider)
     {
@@ -78,8 +84,7 @@ void render_left_clicker()
 
     ImGui::Checkbox("rmb lock", &clicker::rmb_lock);
     ImGui::Checkbox("when mouse visible", &clicker::inventory);
-    ImGui::Checkbox("blatant mode", &clicker::blatant_mode);
-    if (ImGui::IsItemClicked())
+    if (ImGui::Checkbox("extended CPS range", &clicker::blatant_mode) && !clicker::blatant_mode)
     {
         if (clicker::maxcps > 20) clicker::maxcps = 20;
         if (clicker::mincps > 20) clicker::mincps = 20;
@@ -152,8 +157,7 @@ void render_right_clicker()
         input::begin_key_binding(clicker::r::right_key, clicker::r::right_keycode);
 
     ImGui::Combo("##EnableOptionsRight", &clicker::r::right_selected_enable_option, clicker::r::right_enable_options, IM_ARRAYSIZE(clicker::r::right_enable_options));
-
-    if (misc::use_mouse_event && clicker::r::right_selected_enable_option == 0) clicker::r::right_selected_enable_option = 1;
+    render_randomization_choice(clicker::r::randomization_mode);
 
     ImGui::Spacing();
 

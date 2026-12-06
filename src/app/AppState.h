@@ -20,8 +20,7 @@ namespace biscotto
 
         constexpr const char* window_options[]{ "Active Window", "Minecraft", "Custom Window" };
         inline int selected_click_window = 1;
-        inline std::wstring custom_window_title;
-        inline DWORD pid = 0;
+        inline bool target_uses_native_input = false;
         inline std::filesystem::path exe_path;
     }
 

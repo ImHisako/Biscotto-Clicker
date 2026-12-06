@@ -38,6 +38,7 @@ void visit_profile_fields(Field field)
     field("lkeycode", clicker::keycode);
     field("lkey", clicker::key);
     field("lenableoption", clicker::selected_enable_option);
+    field("left_randomization", clicker::randomization_mode);
     field("lone_slider", clicker::one_slider);
     field("dclicker_key", double_clicker::key);
     field("dclicker_keycode", double_clicker::keycode);
@@ -57,8 +58,10 @@ void visit_profile_fields(Field field)
     field("rinventory", clicker::r::right_inventory);
     field("ronlyinventory", clicker::r::right_only_inventory);
     field("renableoption", clicker::r::right_selected_enable_option);
+    field("right_randomization", clicker::r::randomization_mode);
     field("beep_on_toggle", misc::beep_on_toggle);
     field("compatibility_mode", misc::compatibility_mode);
+    field("use_mouse_event", misc::use_mouse_event);
     field("hide_key", misc::hide_key);
     field("hide_keycode", misc::keycode);
     field("selected_click_window", misc::selected_click_window);
@@ -124,6 +127,10 @@ void validate_settings()
     clickrecorder::skip_delay = std::max(clickrecorder::skip_delay, 0.0);
     clicker::selected_enable_option = std::clamp(clicker::selected_enable_option, 0, 2);
     clicker::r::right_selected_enable_option = std::clamp(clicker::r::right_selected_enable_option, 0, 2);
+    if (clicker::randomization_mode != clicker::extra_randomizations)
+        clicker::randomization_mode = clicker::randomizations;
+    if (clicker::r::randomization_mode != clicker::extra_randomizations)
+        clicker::r::randomization_mode = clicker::randomizations;
     misc::selected_click_window = std::clamp(misc::selected_click_window, 0, 2);
 }
 }
@@ -164,8 +171,11 @@ bool load_profile(const fs::path& path)
     // Older versions also wrote these aliases for right-click speed.
     read_field(data, "rcpsmin", clicker::r::right_mincps);
     read_field(data, "rcpsmax", clicker::r::right_maxcps);
+    clicker::randomization_mode = clicker::randomizations;
+    clicker::r::randomization_mode = clicker::randomizations;
     visit_profile_fields([&](const std::string& key, auto& value) { read_field(data, key, value); });
     validate_settings();
+    clicker::publish_settings();
 
     if (clicker::enabled)
         p_clicker->StartThread();

@@ -4,6 +4,7 @@
 #include "app/AppState.h"
 #include "app/Product.h"
 #include "app/Startup.h"
+#include "clicker/Clicker.h"
 #include "clicker/ClickerSettings.h"
 #include "common/Helpers.h"
 #include "common/Logger.h"
@@ -42,8 +43,8 @@ void update_clicker_input()
 
 Application::~Application()
 {
-    mouse_hook_.Stop();
     stop_workers();
+    mouse_hook_.Stop();
 
     if (renderer_ready_)
         ImGui_ImplDX9_Shutdown();
@@ -67,11 +68,9 @@ bool Application::Init()
     if (!CreateWindowAndRenderer())
         return false;
 
-    load_startup_settings();
-#ifndef _DEBUG
     if (!mouse_hook_.Start())
         LOG_ERROR("[Application] Could not start the mouse hook");
-#endif
+    load_startup_settings();
     is_running = true;
     return true;
 }
@@ -91,6 +90,7 @@ void Application::Run()
 
         misc::update_clicking_window();
         update_clicker_input();
+        clicker::publish_settings();
         input::process_hotkeys();
         RenderFrame();
     }

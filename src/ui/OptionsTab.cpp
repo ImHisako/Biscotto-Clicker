@@ -25,10 +25,20 @@ std::string window_label(const std::wstring& title)
 
 void select_window(const misc::ProcInfo& window)
 {
-    misc::custom_window_title = window.title;
-    misc::pid = window.proc_id;
-    clicking_window = window.hwnd;
+    misc::select_custom_window(window);
     show_process_list = false;
+}
+
+const char* backend_label(misc::MinecraftBackend backend)
+{
+    switch (backend)
+    {
+    case misc::MinecraftBackend::Lwjgl: return "Minecraft Java / LWJGL 2";
+    case misc::MinecraftBackend::Glfw: return "Minecraft Java / GLFW";
+    case misc::MinecraftBackend::Sdl: return "Minecraft Java / SDL3";
+    case misc::MinecraftBackend::Unknown: return "Minecraft Java";
+    default: return nullptr;
+    }
 }
 }
 
@@ -44,7 +54,7 @@ void render_options_tab()
     if (ImGui::Checkbox("compatibility mode", &misc::compatibility_mode))
         SetPriorityClass(GetCurrentProcess(), misc::compatibility_mode ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
 
-    ImGui::Checkbox("use mouse_event", &misc::use_mouse_event);
+    ImGui::Checkbox("use Windows input", &misc::use_mouse_event);
 
     ImGui::Text("hide bind"); ImGui::SameLine(); ImGui::TextColored(ImColor(51, 51, 51), "[%s]", input::key_label(misc::hide_key));
     if (ImGui::IsItemClicked())
@@ -94,29 +104,34 @@ void render_options_tab()
     ImGui::SetCursorPosX(ImGui::GetWindowSize().x - ImVec2(ImGui::GetWindowSize().x / 2 - 30, 200).x - 20);
     ImGui::SetCursorPosY(230);
     ImGui::BeginChild("custom window",ImVec2(ImGui::GetWindowSize().x / 2 - 30, 140), true);
-    ImGui::SetCursorPosX((ImGui::GetWindowSize().x / 2) - ImGui::CalcTextSize("custom window").x + 10);
-    ImGui::TextColored(ImColor(122, 122, 122), "    custom window");
+    ImGui::TextColored(ImColor(122, 122, 122), "Target window");
 
     ImGui::Separator();
 
+    ImGui::SetNextItemWidth(-1);
     ImGui::Combo("##ClickingWindow", &misc::selected_click_window, misc::window_options, IM_ARRAYSIZE(misc::window_options));
 
     if (misc::selected_click_window == 2)
     {
-        auto title = window_label(misc::custom_window_title);
-        ImGui::InputText("##CustomWindowName", title.data(), title.size() + 1, ImGuiInputTextFlags_ReadOnly);
-        ImGui::SameLine();
-        if (ImGui::Button("..."))
+        if (ImGui::Button("Choose window"))
         {
             windows = misc::get_window_list();
-            show_process_list = !show_process_list;
+            show_process_list = true;
         }
     }
 
-    if (clicking_window == NULL)
-        ImGui::TextColored(ImVec4(205, 0, 0, 255), "no active window found");
+    const auto& target = misc::current_target();
+    const auto& selection = misc::custom_window();
+    if (target.hwnd)
+    {
+        ImGui::TextWrapped("%s", window_label(target.title).c_str());
+        if (const char* backend = backend_label(target.minecraft))
+            ImGui::TextDisabled("%s", backend);
+    }
+    else if (misc::selected_click_window == 2 && selection.hwnd)
+        ImGui::TextWrapped("Window unavailable: %s", window_label(selection.title).c_str());
     else
-        ImGui::TextColored(ImColor(0, 205, 0), "Clicking on PID: %lu", misc::pid);
+        ImGui::TextDisabled("No target window");
 
     ImGui::EndChild();
 }
@@ -126,25 +141,35 @@ void render_process_list()
     if (!show_process_list || misc::selected_click_window != 2)
         return;
 
-    if (ImGui::Begin("Process List", &show_process_list, ImGuiWindowFlags_NoDocking))
+    ImGui::SetNextWindowSize(ImVec2(460, 340), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Choose target window", &show_process_list, ImGuiWindowFlags_NoDocking))
     {
-        if (ImGui::Button("refresh"))
+        static ImGuiTextFilter filter;
+        if (ImGui::Button("Refresh"))
             windows = misc::get_window_list();
-        static HWND selected = nullptr;
+        ImGui::TextUnformatted("Filter by title or window class");
+        filter.Draw("##WindowSearch", -1);
+        ImGui::Separator();
+        bool any_visible = false;
         for (const auto& window : windows)
         {
+            const auto title = window_label(window.title);
+            const auto class_name = window_label(window.class_name);
+            if (!filter.PassFilter((title + " " + class_name).c_str()))
+                continue;
+            any_visible = true;
             ImGui::PushID(window.hwnd);
-            if (ImGui::Selectable(window_label(window.title).c_str(), selected == window.hwnd,
-                                  ImGuiSelectableFlags_AllowDoubleClick))
-            {
-                selected = window.hwnd;
-                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    select_window(window);
-            }
-            if (selected == window.hwnd && ImGui::Button("select as active"))
+            const auto row = title + "###window";
+            if (ImGui::Selectable(row.c_str(), misc::custom_window().hwnd == window.hwnd))
                 select_window(window);
+            const char* backend = backend_label(window.minecraft);
+            ImGui::TextDisabled("%s  |  PID %lu", backend ? backend : class_name.c_str(), window.proc_id);
             ImGui::PopID();
+            if (!show_process_list)
+                break;
         }
+        if (!any_visible)
+            ImGui::TextDisabled("No matching windows");
     }
     ImGui::End();
 }

@@ -1,447 +1,226 @@
 #include "pch.h"
-#include "Clicker.h"
+#include "clicker/Clicker.h"
+
 #include "app/AppState.h"
 #include "audio/SoundPlayer.h"
 #include "audio/SoundSettings.h"
 #include "clicker/ClickerSettings.h"
+#include "clicker/Jitter.h"
 #include "common/Helpers.h"
+#include "input/MouseHook.h"
 
-#include "Jitter.h"
+#include <algorithm>
 
-void LeftClicker::StartThread()
+namespace
 {
-	if (m_thread.joinable())
-		return;
-	m_threadFlag = true;
-	m_thread = std::thread(&LeftClicker::Thread, this);
+using namespace std::chrono;
+using biscotto::input::mouse_button_is_down;
+
+struct ClickTiming
+{
+    microseconds period;
+    microseconds hold;
+};
+
+ClickTiming choose_timing(const Clicker::Settings& settings)
+{
+    const auto minimum = static_cast<float>(std::max(1, settings.min_cps));
+    const auto maximum = static_cast<float>(std::max(settings.max_cps, settings.min_cps));
+    float cps = biscotto::random_float(minimum, std::max(minimum, maximum));
+    if (settings.prefer_higher_cps)
+        cps = std::max(cps, biscotto::random_float(minimum, std::max(minimum, maximum)));
+
+    const int period = static_cast<int>(1000000.0f / cps);
+    const float hold_fraction = settings.extra_randomizations ? biscotto::random_float(0.35f, 0.65f) : 0.5f;
+    return {microseconds(period), microseconds(static_cast<int>(period * hold_fraction))};
 }
 
-void LeftClicker::StopThread()
+bool hotkey_is_down(int virtual_key)
 {
-	m_threadFlag = false;
-	if (m_thread.joinable())
-        m_thread.join();
+    if (virtual_key == VK_LBUTTON || virtual_key == VK_RBUTTON)
+        return mouse_button_is_down(virtual_key);
+    return virtual_key != 0 && (GetAsyncKeyState(virtual_key) & 0x8000);
+}
 }
 
-bool LeftClicker::IsThreadAlive() const
+Clicker::Clicker(int mouse_button) : mouse_button_(mouse_button)
 {
-	return m_threadFlag;
 }
 
-void LeftClicker::ResetVars()
+Clicker::~Clicker()
 {
-    this->bonce = false;
-    this->counter = 0;
-    this->counter2 = 0;
-    this->bdrop = false;
-    this->boost = false;
-    this->boost2 = false;
-    this->boost_counter = 0;
-    this->boost_counter2 = 0;
-    this->first_click = false;
-    this->inconsistensy = false;
-    this->inconsistensy2 = false;
-    this->inconsistensycounter = 0;
-    this->inconsistensycounter2 = 0;
+    StopThread();
 }
 
-// handles the randomization and sending clicks
-void LeftClicker::SendDown(mouse_type mb, POINT& pt, float& delay, float delayclick2)
+void Clicker::StartThread()
 {
-    this->first_click = true;
-
-    if (this->inconsistensy) {
-        delay += biscotto::random_float(30.f, 100.f);
-        this->inconsistensy = false;
-    }
-    else
-        delay = biscotto::random_float(this->min, this->max);
-
-    const auto sounds = biscotto::clicksounds::pick_click_sounds();
-    mouse_up_sound_ = sounds.second;
-    if (!sounds.first.empty())
-        p_SoundPlayer->TriggerSoundPlay(sounds.first);
-
-    if (biscotto::clicker::blatant_mode)
-    {
-        if (biscotto::misc::compatibility_mode)
-        {
-            biscotto::precise_sleep(delayclick2 / 1000);
-        }
-        else
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds((int)delayclick2));
-        }
-    }
-    else
-    {
-        if (biscotto::misc::compatibility_mode)
-        {
-            biscotto::precise_sleep(delay / 1000);
-        }
-        else
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds((int)delay));
-        }
-    }
-
-    if (biscotto::jitter::enabled) 
-        p_Jitter->DoJitter();             
-    
-    if (biscotto::misc::use_mouse_event)
-    {
-        mb == mouse_type::LEFT ? mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-            : mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
-    }
-    else mb == mouse_type::LEFT ? PostMessage(biscotto::clicking_window, WM_LBUTTONDOWN, MKF_LEFTBUTTONDOWN, LPARAM((pt.x, pt.y))) :
-        PostMessage(biscotto::clicking_window, WM_RBUTTONDOWN, MKF_RIGHTBUTTONDOWN, LPARAM((pt.x, pt.y)));
-}
-   
-void LeftClicker::SendUp(mouse_type mb, POINT& pt,float& delay, float delayclick2)
-{
-    if (this->inconsistensy2) {
-        delay += biscotto::random_int(30.f, 100.f);
-        this->inconsistensy2 = false;
-    }
-    else
-        delay = biscotto::random_float(this->min, this->max);
-
-    if (biscotto::clicker::blatant_mode)
-    {
-        if (biscotto::misc::compatibility_mode)
-        {
-            biscotto::precise_sleep(delayclick2 / 1000);
-        }
-        else
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds((int)delayclick2));
-        }
-    }
-    else
-    {
-        if (biscotto::misc::compatibility_mode)
-        {
-            biscotto::precise_sleep(delay / 1000);
-        }
-        else
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds((int)delay));
-        }
-    }
-
-    GetCursorPos(&pt);
-    if (biscotto::misc::use_mouse_event)
-    {
-        mb == mouse_type::LEFT ? mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-            : mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
-    }
-    else mb == mouse_type::LEFT ? PostMessage(biscotto::clicking_window, WM_LBUTTONUP, 0, LPARAM((pt.x, pt.y))) :
-        PostMessage(biscotto::clicking_window, WM_RBUTTONUP, 0, LPARAM((pt.x, pt.y)));
-
-    if (!mouse_up_sound_.empty())
-    {
-        p_SoundPlayer->TriggerSoundPlay(mouse_up_sound_);
-        mouse_up_sound_.clear();
-    }
-	
-    this->inconsistensycounter2++;
-    this->inconsistensycounter++;
-    this->counter++;
-    this->boost_counter++;
-
-    if (this->inconsistensycounter2 > 35) {
-        if (biscotto::random_int(0, 100) < 6) { this->inconsistensy2 = true;  this->inconsistensycounter2 = 0; }
-    }
-    if (this->inconsistensycounter > 25) {
-        if (biscotto::random_int(0, 100) < 6) { this->inconsistensy = true;  this->inconsistensycounter = 0; }
-    }
-
-    if (this->boost_counter > biscotto::random_float(this->mincanboostchance, 25)) {
-        if (!this->bdrop && !this->counter2 > 0) {
-            this->boost = true;
-            this->mincanboostchance = 15;
-        }
-    }
-    if (this->boost) {
-        if (biscotto::clicker::higher_cps) { this->mincandropchance -= 0.5f; }
-        else if (!biscotto::clicker::higher_cps) { this->mincandropchance -= 0.1f; }
-
-        this->boost_counter = 0;
-        this->min -= 1.4f;
-        this->max += 0.6f;
-        this->boost_counter2++;
-    }
-    if (this->boost_counter2 > 5) {
-        this->boost_counter = 0;
-        this->boost = false;
-        this->boost_counter2++;
-        if (boost_counter2 > 45) {
-            this->min += 1.4f;
-            this->max -= 0.6f;
-            if (this->boost_counter2 > 50) {
-                this->boost_counter = 0;
-                this->boost_counter2 = 0;
-                this->counter = 0;
-                this->counter2 = 0;
-            }
-        }
-    }
-    //drop
-    if (this->counter > biscotto::random_float(this->mincandropchance, 20)) {
-        if (!this->boost && !this->boost_counter2 > 0) {
-            this->bdrop = true;
-            this->mincandropchance = 15;
-        }
-    }
-    if (bdrop) {
-        if (!biscotto::clicker::higher_cps) { this->mincanboostchance -= 0.5f; }
-        else if (biscotto::clicker::higher_cps) { this->mincanboostchance -= 0.1f; }
-
-        this->counter = 0;
-        this->max += 1.6f;
-        this->counter2++;
-    }
-    if (this->counter2 > 5) {
-        this->counter = 0;
-        this->bdrop = false;
-        this->counter2++;
-        if (this->counter2 > 45) {
-            this->max -= 1.6f;
-            if (this->counter2 > 50) {
-                this->counter = 0;
-                this->counter2 = 0;
-                this->boost_counter = 0;
-                this->boost_counter2 = 0;
-            }
-        }
-    }
+    if (thread_.joinable())
+        return;
+    running_ = true;
+    thread_ = std::thread(&Clicker::Run, this);
 }
 
-// main clicker thread
-void LeftClicker::Thread(){
+void Clicker::StopThread()
+{
+    {
+        std::lock_guard lock(mutex_);
+        running_ = false;
+    }
+    cv_.notify_one();
+    if (thread_.joinable())
+        thread_.join();
+}
 
-    bool playsoundFlag = false;
-    POINT pt;
-    constexpr auto mb = mouse_type::LEFT;
+bool Clicker::IsThreadAlive() const
+{
+    return running_;
+}
 
-    float delaymin, delaymax;
-    float delayclick, blatantdelay;
+void Clicker::UpdateSettings(const Settings& settings)
+{
+    std::lock_guard lock(mutex_);
+    settings_ = settings;
+}
 
+bool Clicker::CanClick(const Settings& settings) const
+{
+    using namespace biscotto::clicker;
+    if (!running_ || !settings.target || GetForegroundWindow() != settings.target)
+        return false;
+    const bool cursor_is_visible = cursor_visible;
+    if ((cursor_is_visible && !settings.allow_visible_cursor) ||
+        (!cursor_is_visible && settings.require_visible_cursor) ||
+        (settings.lock_on_right_button && mouse_button_is_down(VK_RBUTTON)))
+        return false;
+    if (settings.restrict_slots && !settings.allowed_slots[curr_slot.load()])
+        return false;
+
+    switch (settings.activation_mode)
+    {
+    case 0:
+        return mouse_button_is_down(mouse_button_);
+    case 1:
+        return hotkey_is_down(settings.hotkey);
+    case 2:
+        return true;
+    }
+    return false;
+}
+
+bool Clicker::SendButton(const Settings& settings, bool down) const
+{
+    const bool left = mouse_button_ == VK_LBUTTON;
+    if (settings.native_input)
+    {
+        INPUT event{};
+        event.type = INPUT_MOUSE;
+        event.mi.dwFlags = left ? (down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP)
+                                : (down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP);
+        return SendInput(1, &event, sizeof(event)) == 1;
+    }
+
+    POINT position{};
+    if (!GetCursorPos(&position) || !ScreenToClient(settings.target, &position))
+        return false;
+    const UINT message = left ? (down ? WM_LBUTTONDOWN : WM_LBUTTONUP)
+                              : (down ? WM_RBUTTONDOWN : WM_RBUTTONUP);
+    WPARAM keys = down ? (left ? MK_LBUTTON : MK_RBUTTON) : 0;
+    if (mouse_button_is_down(left ? VK_RBUTTON : VK_LBUTTON))
+        keys |= left ? MK_RBUTTON : MK_LBUTTON;
+    if (hotkey_is_down(VK_SHIFT))
+        keys |= MK_SHIFT;
+    if (hotkey_is_down(VK_CONTROL))
+        keys |= MK_CONTROL;
+    return PostMessageW(settings.target, message, keys, MAKELPARAM(position.x, position.y)) != FALSE;
+}
+
+bool Clicker::WaitUntil(steady_clock::time_point deadline)
+{
+    std::unique_lock lock(mutex_);
+    return !cv_.wait_until(lock, deadline, [this] { return !running_; });
+}
+
+void Clicker::Run()
+{
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    HWND last_target = nullptr;
+    bool physical_press_in_progress = false;
+    while (running_)
+    {
+        Settings settings;
+        {
+            std::lock_guard lock(mutex_);
+            settings = settings_;
+        }
 
-    while (m_threadFlag) {
-        //cpu
-        //if (!biscotto::clicker::enabled) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); }
-        // unnesesarry checks (thread is active when enabled is true)
-        //else if (biscotto::clicker::enabled) {
+        if (!CanClick(settings))
+        {
+            physical_press_in_progress = false;
+            WaitUntil(steady_clock::now() + milliseconds(8));
+            continue;
+        }
 
-            if (biscotto::options_found && biscotto::clicker::slot_whitelist &&
-                !biscotto::clicker::whitelisted_slots[biscotto::clicker::curr_slot])
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                continue;
-            }
-            if (biscotto::clicker::rmb_lock && !GetAsyncKeyState(VK_RBUTTON)) this->can_stop = true;
-            if (!this->can_stop) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
-            if (!biscotto::clicker::inventory && biscotto::clicker::cursor_visible) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
+        const auto timing = choose_timing(settings);
+        if (settings.activation_mode == 0 &&
+            (!physical_press_in_progress || last_target != settings.target))
+        {
+            // The physical press already generated a click.
+            physical_press_in_progress = true;
+            last_target = settings.target;
+            WaitUntil(steady_clock::now() + timing.period);
+            continue;
+        }
+        physical_press_in_progress = settings.activation_mode == 0;
 
-            if (GetForegroundWindow() == biscotto::clicking_window)
-            {
-                if (!GetAsyncKeyState(VK_LBUTTON) && biscotto::clicker::selected_enable_option == 0)
-                {
-					//if (biscotto::clicksounds::enabled && !playsoundFlag)
-					//{
-					//	auto& sound = biscotto::clicksounds::selected_clicksounds[selected_clicksound];
-					//	p_SoundPlayer->TriggerSoundPlay(sound.second);
-					//	playsoundFlag = true;
-					//}
+        const auto started = steady_clock::now();
+        if (!SendButton(settings, true))
+        {
+            WaitUntil(started + timing.period);
+            continue;
+        }
 
-                    this->ResetVars();
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                }
-                
-                if (biscotto::clicker::one_slider)
-                {
-                    delaymin = (1000.f / (float)biscotto::clicker::cps + 2.f) / 2.f;
-                    delaymax = (1000.f / (float)biscotto::clicker::cps - 2.f) / 2.f;
-                }
-                else
-                {
-                    delaymin = 1000.f / (float)biscotto::clicker::maxcps / 2.f;
-                    delaymax = 1000.f / (float)biscotto::clicker::mincps / 2.f;
-                }
-              
-                delayclick = biscotto::random_float(delaymin - 0.6f, delaymax + 1.f);
-                blatantdelay = biscotto::random_float(delaymin, delaymax);
+        const auto sounds = biscotto::clicksounds::pick_click_sounds();
+        if (!sounds.first.empty())
+            p_SoundPlayer->TriggerSoundPlay(sounds.first);
+        if (settings.jitter)
+            p_Jitter->DoJitter();
 
-                if (!this->bonce)
-                {
-                    this->min = delaymin;
-                    this->max = delaymax;
-                    this->bonce = true;
-                }
-                switch (biscotto::clicker::selected_enable_option)
-                {
-                case 0:
-                {
-                    if (GetAsyncKeyState(VK_LBUTTON))
-                    {
-                        playsoundFlag = false;
-                        //delay on first click
-                        if (!this->first_click)
-                        {
-                            std::this_thread::sleep_for(std::chrono::milliseconds(int(delayclick) + 10));
-                            first_click = true;
-                        }
-                    }
-
-                    if (GetAsyncKeyState(VK_LBUTTON))
-                    {
-                        SendDown(mb, pt, blatantdelay, delayclick);
-                        if (biscotto::clicker::rmb_lock && GetAsyncKeyState(VK_RBUTTON) && can_stop) { this->can_stop = false; continue; }
-                        SendUp(mb, pt, blatantdelay, delayclick);
-                    }
-                }
-                break;
-
-                case 1:
-                {
-                    if (GetAsyncKeyState(biscotto::clicker::keycode))
-                    {
-                        SendDown(mb, pt, blatantdelay, delayclick);
-                        SendUp(mb, pt, blatantdelay, delayclick);
-                    }
-                    else
-                    {
-                        this->ResetVars();
-                    }
-                }
-                break;
-
-                default:
-                case 2:
-                    SendDown(mb, pt, blatantdelay, delayclick);
-                    SendUp(mb, pt, blatantdelay, delayclick);
-                    break;
-                }
-            }
-            //cpu
-            else std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        //}
+        WaitUntil(started + timing.hold);
+        SendButton(settings, false);
+        if (!sounds.second.empty())
+            p_SoundPlayer->TriggerSoundPlay(sounds.second);
+        WaitUntil(started + timing.period);
     }
 }
 
-void RightClicker::StartThread()
+void biscotto::clicker::publish_settings()
 {
-	if (m_thread.joinable())
-		return;
-	m_threadFlag = true;
-	m_thread = std::thread(&RightClicker::ThreadRight, this);
-}
+    Clicker::Settings left;
+    left.target = clicking_window;
+    left.native_input = misc::use_mouse_event || misc::target_uses_native_input;
+    left.activation_mode = selected_enable_option;
+    left.hotkey = keycode;
+    left.min_cps = one_slider ? std::max(5, cps - 1) : mincps;
+    left.max_cps = one_slider ? std::min(20, cps + 1) : maxcps;
+    left.extra_randomizations = randomization_mode == extra_randomizations;
+    left.prefer_higher_cps = higher_cps;
+    left.allow_visible_cursor = inventory;
+    left.lock_on_right_button = rmb_lock;
+    left.restrict_slots = options_found && slot_whitelist;
+    std::copy(std::begin(whitelisted_slots), std::end(whitelisted_slots), left.allowed_slots.begin());
+    left.jitter = jitter::enabled;
+    p_clicker->UpdateSettings(left);
 
-void RightClicker::StopThread()
-{
-	m_threadFlag = false;
-	if (m_thread.joinable())  m_thread.join();
-}
-
-bool RightClicker::IsThreadAlive() const
-{
-	return m_threadFlag;
-}
-
-void RightClicker::ThreadRight()
-{
-	bool playsoundFlag = false;
-	POINT pt;
-	constexpr auto mb = mouse_type::RIGHT;
-
-	float delaymin, delaymax;
-	float delayclick, blatantdelay;
-
-	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-
-	while (m_threadFlag) {
-		//cpu
-	   // if (!biscotto::clicker::r::right_enabled) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); }
-		// unnesesarry checks (thread is active when enabled is true)
-	   // else {
-
-		if (!this->can_stop) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
-		if (biscotto::clicker::r::right_only_inventory && !biscotto::clicker::cursor_visible) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
-		if (!biscotto::clicker::r::right_inventory && biscotto::clicker::cursor_visible) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
-
-		if (GetForegroundWindow() == biscotto::clicking_window)
-		{
-			if (!GetAsyncKeyState(VK_RBUTTON))
-			{
-				//if (biscotto::clicksounds::enabled && !playsoundFlag)
-				//{
-				//	p_SoundPlayer->TriggerSoundPlay();
-				//	playsoundFlag = true;
-				//}
-
-				this->ResetVars();
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			}
-
-			delaymin = 1000.f / (float)biscotto::clicker::r::right_maxcps / 2.f;
-			delaymax = 1000.f / (float)biscotto::clicker::r::right_mincps / 2.f;
-
-			delayclick = biscotto::random_float(delaymin - 0.6f, delaymax + 1.f);
-			blatantdelay = biscotto::random_float(delaymin, delaymax);
-
-			if (!this->bonce)
-			{
-				this->min = delaymin;
-				this->max = delaymax;
-				this->bonce = true;
-			}
-			switch (biscotto::clicker::r::right_selected_enable_option)
-			{
-			case 0:
-			{
-				if (GetAsyncKeyState(VK_RBUTTON))
-				{
-					playsoundFlag = false;
-					//delay on first click
-					if (!this->first_click)
-					{
-						std::this_thread::sleep_for(std::chrono::milliseconds(int(delayclick) + 10));
-						first_click = true;
-					}
-				}
-
-				if (GetAsyncKeyState(VK_RBUTTON))
-				{
-					SendDown(mb, pt, blatantdelay, delayclick);
-					SendUp(mb, pt, blatantdelay, delayclick);
-				}
-			}
-			break;
-
-			case 1:
-			{
-				if (GetAsyncKeyState(biscotto::clicker::r::right_keycode))
-				{
-					SendDown(mb, pt, blatantdelay, delayclick);
-					SendUp(mb, pt, blatantdelay, delayclick);
-				}
-				else
-				{
-					this->ResetVars();
-				}
-			}
-			break;
-
-			default:
-				SendDown(mb, pt, blatantdelay, delayclick);
-				SendUp(mb, pt, blatantdelay, delayclick);
-				break;
-			}
-		}
-		//cpu
-		else std::this_thread::sleep_for(std::chrono::milliseconds(500));
-		// }
-	}
+    Clicker::Settings right;
+    right.target = left.target;
+    right.native_input = left.native_input;
+    right.activation_mode = r::right_selected_enable_option;
+    right.hotkey = r::right_keycode;
+    right.min_cps = r::right_mincps;
+    right.max_cps = r::right_maxcps;
+    right.extra_randomizations = r::randomization_mode == extra_randomizations;
+    right.allow_visible_cursor = r::right_inventory || r::right_only_inventory;
+    right.require_visible_cursor = r::right_only_inventory;
+    right.jitter = left.jitter;
+    p_rightClicker->UpdateSettings(right);
 }

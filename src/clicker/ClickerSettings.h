@@ -7,6 +7,10 @@
 namespace biscotto
 {
     namespace clicker {
+        inline constexpr int randomizations = 0;
+        inline constexpr int extra_randomizations = 1;
+        inline constexpr const char* randomization_options[]{ "Randomizations", "Extra Randomizations" };
+
         namespace r {
             inline bool right_enabled = false;
             inline bool right_inventory = false;
@@ -16,6 +20,7 @@ namespace biscotto
             inline int right_keycode = 0;
             inline std::string right_key = "none";
             inline int right_selected_enable_option = 0;
+            inline int randomization_mode = randomizations;
             constexpr const char* right_enable_options[] = { "Toggle to Enable", "Hold to Click", "Toggle to Click" };
         }
 
@@ -38,6 +43,7 @@ namespace biscotto
         inline bool whitelisted_slots[9];
         inline std::atomic_int curr_slot{0};
         inline int selected_enable_option = 0;
+        inline int randomization_mode = randomizations;
         constexpr const char* enable_options[] = { "Toggle to Enable", "Hold to Click", "Toggle to Click" };
     }
 

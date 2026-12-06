@@ -1,77 +1,61 @@
 #pragma once
 
 #include <Windows.h>
+#include <array>
 #include <atomic>
-#include <cstdint>
-#include <filesystem>
+#include <chrono>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <thread>
 
-class LeftClicker {
+class Clicker
+{
 public:
-	void StartThread();
-	void StopThread();
-    bool IsThreadAlive() const;
+    struct Settings
+    {
+        HWND target = nullptr;
+        bool native_input = false;
+        int activation_mode = 0;
+        int hotkey = 0;
+        int min_cps = 10;
+        int max_cps = 15;
+        bool extra_randomizations = false;
+        bool prefer_higher_cps = false;
+        bool allow_visible_cursor = false;
+        bool require_visible_cursor = false;
+        bool lock_on_right_button = false;
+        bool restrict_slots = false;
+        std::array<bool, 9> allowed_slots{};
+        bool jitter = false;
+    };
 
-protected:
-	enum class mouse_type : uint8_t
-	{
-		LEFT,
-		RIGHT
-	};
+    explicit Clicker(int mouse_button);
+    ~Clicker();
 
-	void ResetVars();
-
-	void SendDown(mouse_type mb, POINT& pt, float& sometingdelay, float delayclick2);
-	void SendUp(mouse_type mb, POINT& pt, float& sometingdelay, float delayclick2);
-
-	void Thread();
-
-protected:
-	std::thread m_thread;
-	std::atomic_bool m_threadFlag{false};
-
-	std::filesystem::path mouse_up_sound_;
-
-	// #TODO Abstract rand
-	int boost_counter = 0;
-
-	int boost_counter2 = 0;
-	bool boost = false;
-	bool boost2 = false;
-	int counter = 0;
-	int counter2 = 0;
-	bool bdrop = false;
-
-	bool first_click = false;
-
-	bool inconsistensy = false;
-	bool inconsistensy2 = false;
-	int inconsistensycounter = 0;
-	int inconsistensycounter2 = 0;
-
-	float min = 0.4f;
-	float max = 0.8f;
-	bool bonce = false;
-	int spikemaxchance = 10;
-	int chancespike = 0;
-
-	float mincanboostchance = 12.f;
-	float mincandropchance = 12.f;
-
-	bool can_stop = true;
-};
-
-inline auto p_clicker = std::make_unique<LeftClicker>();
-
-//right clicker
-class RightClicker : private LeftClicker {
-public:
     void StartThread();
     void StopThread();
     bool IsThreadAlive() const;
+    void UpdateSettings(const Settings& settings);
+
 private:
-	void ThreadRight();
+    void Run();
+    bool CanClick(const Settings& settings) const;
+    bool SendButton(const Settings& settings, bool down) const;
+    bool WaitUntil(std::chrono::steady_clock::time_point deadline);
+
+    const int mouse_button_;
+    Settings settings_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::atomic_bool running_{false};
+    std::thread thread_;
 };
 
-inline auto p_rightClicker = std::make_unique<RightClicker>();
+inline auto p_clicker = std::make_unique<Clicker>(VK_LBUTTON);
+inline auto p_rightClicker = std::make_unique<Clicker>(VK_RBUTTON);
+
+namespace biscotto::clicker
+{
+    void publish_settings();
+}

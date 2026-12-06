@@ -101,9 +101,8 @@ void process_hotkeys()
     const bool left_pressed = is_toggle_mode(clicker::selected_enable_option) &&
                               was_pressed(clicker::keycode);
     const bool shares_key = clicker::keycode == clicker::r::right_keycode;
-    const bool right_pressed = (left_pressed && shares_key) ||
-                               (is_toggle_mode(clicker::r::right_selected_enable_option) &&
-                                was_pressed(clicker::r::right_keycode));
+    const bool right_pressed = is_toggle_mode(clicker::r::right_selected_enable_option) &&
+                               ((left_pressed && shares_key) || was_pressed(clicker::r::right_keycode));
 
     if ((left_pressed || right_pressed) && misc::beep_on_toggle)
         Beep(350, 100);
