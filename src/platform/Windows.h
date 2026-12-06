@@ -7,6 +7,13 @@
 namespace biscotto::misc
 {
 enum class MinecraftBackend { None, Lwjgl, Glfw, Sdl, Unknown };
+enum class MinecraftClient { Java, Lunar };
+
+struct MinecraftWindow
+{
+    MinecraftBackend backend = MinecraftBackend::None;
+    MinecraftClient client = MinecraftClient::Java;
+};
 
 struct ProcInfo
 {
@@ -14,7 +21,7 @@ struct ProcInfo
     std::wstring title;
     HWND hwnd = nullptr;
     std::wstring class_name;
-    MinecraftBackend minecraft = MinecraftBackend::None;
+    MinecraftWindow minecraft{};
 };
 
 std::vector<ProcInfo> get_window_list();

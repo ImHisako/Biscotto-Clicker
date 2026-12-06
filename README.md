@@ -28,13 +28,13 @@ Keep profile files next to the executable. The **configs** tab lists both `.bisc
 
 The left and right clickers each have a timing dropdown with an independent choice saved in profiles.
 
-Open **Advanced options** on the **Clickers** page for cursor rules, hotbar restrictions, and double-click settings.
+**Advanced options** are open by default on the **Clickers** page. Use the toggle to collapse the cursor rules, hotbar restrictions, and double-click settings.
 
 - **No Randomizations** uses a fixed rate at the midpoint of the CPS range and holds the button down for half of each cycle. With **Use average CPS** enabled, the left clicker uses that slider value directly.
 - **Randomizations** samples a whole-number CPS rate within the configured range, including the minimum and maximum. It keeps that rate for about one second and holds the button down for half of each cycle.
 - **Extra Randomizations** samples CPS the same way and varies how long the button stays down on each click, between 35% and 65% of the cycle.
 
-In **Settings → Target window**, choose **Minecraft Java** to detect the focused Minecraft Java window or **Custom window** to pick an instance by title. The picker also shows the window class and process ID. Minecraft 1.7.10 uses LWJGL 2, intermediate releases use GLFW, and [Minecraft Java 26.3 uses SDL3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3). The clickers run only while the selected window is in the foreground. SDL3 targets automatically use Windows input.
+In **Settings → Target window**, choose **Minecraft Java** to detect the focused game window, including Lunar Client, or **Custom window** to pick an instance by title. The picker also shows the window class and process ID. The detector recognizes LWJGL 2 (including 1.7.10 and 1.8.9), GLFW, and SDL3 (used by [Minecraft Java 26.3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)). The clickers run only while the selected window is in the foreground. SDL3 targets automatically use Windows input.
 
 ## Source layout
 

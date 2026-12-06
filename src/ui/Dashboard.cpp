@@ -180,6 +180,18 @@ private:
 std::vector<Binding> left_controls(const std::shared_ptr<TextModel>& modes, const std::shared_ptr<TextModel>& timings)
 {
     using namespace clicker;
+    return {
+        toggle(Id::LeftEnabled, "Enabled", enabled, [](bool on) { set_worker(enabled, on, *p_clicker); }),
+        choice(Id::LeftMode, "Activation", selected_enable_option, modes),
+        shortcut(Id::LeftKey, "Shortcut", key, keycode),
+        choice(Id::LeftTiming, "Timing", randomization_mode, timings),
+        toggle(Id::LeftOneSlider, "Use average CPS", one_slider),
+    };
+}
+
+std::vector<Binding> left_rates()
+{
+    using namespace clicker;
     auto dynamic_limit = [](Id id, const char* label, int& value, int& other, bool minimum) {
         auto binding = limit(id, label, value, other, minimum, 5, 100);
         binding.read = [&value](Control& row) {
@@ -192,14 +204,9 @@ std::vector<Binding> left_controls(const std::shared_ptr<TextModel>& modes, cons
     auto average = number(Id::LeftAverage, "Average CPS", cps, 5, 20);
     average.read = [](Control& row) { row.value = cps; row.available = one_slider; };
     return {
-        toggle(Id::LeftEnabled, "Enabled", enabled, [](bool on) { set_worker(enabled, on, *p_clicker); }),
-        choice(Id::LeftMode, "Activation", selected_enable_option, modes),
-        shortcut(Id::LeftKey, "Shortcut", key, keycode),
-        choice(Id::LeftTiming, "Timing", randomization_mode, timings),
         dynamic_limit(Id::LeftMin, "Minimum CPS", mincps, maxcps, true),
         dynamic_limit(Id::LeftMax, "Maximum CPS", maxcps, mincps, false),
         std::move(average),
-        toggle(Id::LeftOneSlider, "Use average CPS", one_slider),
     };
 }
 
@@ -207,9 +214,9 @@ std::vector<Binding> left_options()
 {
     using namespace clicker;
     return {
-        toggle(Id::LeftHigher, "Prefer higher CPS", higher_cps, {},
+        toggle(Id::LeftHigher, "Higher CPS", higher_cps, {},
                [] { return randomization_mode != no_randomizations; }),
-        toggle(Id::LeftExtended, "Extended CPS range", blatant_mode, [](bool on) {
+        toggle(Id::LeftExtended, "Extended CPS", blatant_mode, [](bool on) {
             blatant_mode = on;
             if (!on)
             {
@@ -217,9 +224,9 @@ std::vector<Binding> left_options()
                 maxcps = std::min(maxcps, 20);
             }
         }),
-        toggle(Id::LeftInventory, "Allow visible cursor", inventory),
-        toggle(Id::LeftLock, "Pause while right button held", rmb_lock),
-        toggle(Id::LeftWhitelist, "Restrict hotbar slots", slot_whitelist, {}, [] { return options_found; }),
+        toggle(Id::LeftInventory, "Visible cursor", inventory),
+        toggle(Id::LeftLock, "Pause on RMB", rmb_lock),
+        toggle(Id::LeftWhitelist, "Hotbar whitelist", slot_whitelist, {}, [] { return options_found; }),
     };
 }
 
@@ -231,6 +238,13 @@ std::vector<Binding> right_controls(const std::shared_ptr<TextModel>& modes, con
         choice(Id::RightMode, "Activation", right_selected_enable_option, modes),
         shortcut(Id::RightKey, "Shortcut", right_key, right_keycode),
         choice(Id::RightTiming, "Timing", randomization_mode, timings),
+    };
+}
+
+std::vector<Binding> right_rates()
+{
+    using namespace clicker::r;
+    return {
         limit(Id::RightMin, "Minimum CPS", right_mincps, right_maxcps, true, 5, 90),
         limit(Id::RightMax, "Maximum CPS", right_maxcps, right_mincps, false, 5, 90),
     };
@@ -259,6 +273,13 @@ std::vector<Binding> double_controls()
     return {
         toggle(Id::DoubleEnabled, "Enabled", enabled, [](bool on) { set_worker(enabled, on, *p_doubleClicker); }),
         shortcut(Id::DoubleKey, "Shortcut", key, keycode),
+    };
+}
+
+std::vector<Binding> double_fields()
+{
+    using namespace double_clicker;
+    return {
         number(Id::DoubleDelay, "Delay (ms)", delay, 0, 200),
         number(Id::DoubleChance, "Chance (%)", chance, 1, 100),
         limit(Id::DoubleMin, "Minimum interval (ms)", min_interval, max_interval, true, 1, 15),
@@ -407,14 +428,15 @@ const char* record_status_label(clickrecorder::recordStatus status)
     return "Idle";
 }
 
-const char* target_backend(misc::MinecraftBackend backend)
+std::string target_label(const misc::MinecraftWindow& minecraft)
 {
-    switch (backend)
+    const std::string client = minecraft.client == misc::MinecraftClient::Lunar ? "Lunar Client" : "Minecraft Java";
+    switch (minecraft.backend)
     {
-    case misc::MinecraftBackend::Lwjgl: return "Minecraft Java / LWJGL 2";
-    case misc::MinecraftBackend::Glfw: return "Minecraft Java / GLFW";
-    case misc::MinecraftBackend::Sdl: return "Minecraft Java / SDL3";
-    case misc::MinecraftBackend::Unknown: return "Minecraft Java";
+    case misc::MinecraftBackend::Lwjgl: return client + " / LWJGL 2";
+    case misc::MinecraftBackend::Glfw: return client + " / GLFW";
+    case misc::MinecraftBackend::Sdl: return client + " / SDL3";
+    case misc::MinecraftBackend::Unknown: return client;
     case misc::MinecraftBackend::None: return "Windows";
     }
     return "Windows";
@@ -446,6 +468,9 @@ public:
               ControlGroup(appearance_controls()),
               ControlGroup(left_options()),
               ControlGroup(right_options()),
+              ControlGroup(left_rates()),
+              ControlGroup(right_rates()),
+              ControlGroup(double_fields()),
           }
     {
         data_.set_version(app_version);
@@ -460,6 +485,9 @@ public:
         data_.set_appearance_controls(groups_[8].model);
         data_.set_left_options(groups_[9].model);
         data_.set_right_options(groups_[10].model);
+        data_.set_left_rates(groups_[11].model);
+        data_.set_right_rates(groups_[12].model);
+        data_.set_double_fields(groups_[13].model);
         data_.set_hotbar(hotbar_);
         data_.set_hotbar_available(options_found);
         WireCallbacks();
@@ -622,6 +650,7 @@ private:
             group.Refresh();
         data_.set_left_running(clicker::enabled);
         data_.set_right_running(clicker::r::right_enabled);
+        data_.set_use_average_cps(clicker::one_slider);
         for (size_t i = 0; i < std::size(clicker::whitelisted_slots); ++i)
             if (hotbar_->row_data(i) != clicker::whitelisted_slots[i])
                 hotbar_->set_row_data(i, clicker::whitelisted_slots[i]);
@@ -635,7 +664,7 @@ private:
         if (target.hwnd)
         {
             data_.set_target_title(text(fs::path(target.title)));
-            data_.set_target_detail(Text(std::string(target_backend(target.minecraft)) + "  |  PID " +
+            data_.set_target_detail(Text(target_label(target.minecraft) + "  |  PID " +
                                          std::to_string(target.proc_id)));
         }
         else
@@ -643,7 +672,7 @@ private:
             data_.set_target_title("No target selected");
             const auto& custom = misc::custom_window();
             data_.set_target_detail(misc::selected_click_window == 2 && custom.hwnd
-                                    ? text(fs::path(L"Unavailable: " + custom.title)) : Text("Choose a window or open Minecraft Java."));
+                                    ? text(fs::path(L"Unavailable: " + custom.title)) : Text("Open Minecraft Java or Lunar Client, or choose a window."));
         }
     }
 
@@ -778,7 +807,7 @@ private:
     const Dashboard& data_;
     std::shared_ptr<TextModel> activation_;
     std::shared_ptr<TextModel> timings_;
-    std::array<ControlGroup, 11> groups_;
+    std::array<ControlGroup, 14> groups_;
     std::shared_ptr<slint::VectorModel<bool>> hotbar_ =
         std::make_shared<slint::VectorModel<bool>>(std::vector<bool>(9));
     std::vector<fs::path> profiles_;

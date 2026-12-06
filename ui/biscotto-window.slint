@@ -1,6 +1,6 @@
 import { Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
 import { ControlId, Dashboard } from "dashboard-state.slint";
-import { Colors, ControlPanel, Detail, NavButton, Panel, Pill, SectionTitle } from "components.slint";
+import { Colors, ControlAction, ControlPanel, Detail, NavButton, NumberFields, Panel, Pill, SectionTitle, ToggleGrid } from "components.slint";
 
 export { Dashboard }
 
@@ -11,14 +11,14 @@ export component BiscottoWindow inherits Window {
     min-width: 640px;
     min-height: 365px;
     preferred-width: 720px;
-    preferred-height: 400px;
+    preferred-height: 560px;
     default-font-family: "Segoe UI";
     default-font-size: 14px;
     background: Colors.base;
     init => { Palette.color-scheme = ColorScheme.dark; }
 
     property<AppPage> page: AppPage.clickers;
-    property<bool> advanced-clicks;
+    property<bool> advanced-clicks: true;
     property<string> window-filter;
     property<string> recording-name;
     property<string> recording-extension: ".txt";
@@ -107,6 +107,8 @@ export component BiscottoWindow inherits Window {
                     ControlPanel {
                         heading: "Left click";
                         controls: Dashboard.left-controls;
+                        fields: Dashboard.left-rates;
+                        show-average-toggle: true;
                         show-toggle: true;
                         toggle-id: ControlId.left-enabled;
                         running: Dashboard.left-running;
@@ -115,21 +117,25 @@ export component BiscottoWindow inherits Window {
                     ControlPanel {
                         heading: "Right click";
                         controls: Dashboard.right-controls;
+                        fields: Dashboard.right-rates;
                         show-toggle: true;
                         toggle-id: ControlId.right-enabled;
                         running: Dashboard.right-running;
                         horizontal-stretch: 1;
                     }
                 }
-                if root.page == AppPage.clickers && root.advanced-clicks: HorizontalLayout {
-                    spacing: 8px;
-                    ControlPanel { heading: "Left click options"; controls: Dashboard.left-options; horizontal-stretch: 1; }
-                    ControlPanel { heading: "Right click options"; controls: Dashboard.right-options; horizontal-stretch: 1; }
-                }
-                if root.page == AppPage.clickers && root.advanced-clicks && Dashboard.hotbar-available: Panel {
-                    SectionTitle { text: "Permitted hotbar slots"; }
+                if root.page == AppPage.clickers && root.advanced-clicks: Panel {
+                    gap: 5px;
                     HorizontalLayout {
+                        spacing: 12px;
+                        ToggleGrid { heading: "Left click options"; controls: Dashboard.left-options; columns: 3; horizontal-stretch: 2; }
+                        Rectangle { width: 1px; background: Colors.outline; }
+                        ToggleGrid { heading: "Right click options"; controls: Dashboard.right-options; horizontal-stretch: 1; }
+                    }
+                    if Dashboard.hotbar-available: Rectangle { height: 1px; background: Colors.outline; }
+                    if Dashboard.hotbar-available: HorizontalLayout {
                         spacing: 8px;
+                        SectionTitle { text: "Hotbar slots"; font-size: 13px; vertical-alignment: center; }
                         for allowed[index] in Dashboard.hotbar: CheckBox {
                             text: "\{index + 1}";
                             checked: allowed;
@@ -137,9 +143,13 @@ export component BiscottoWindow inherits Window {
                         }
                     }
                 }
-                if root.page == AppPage.clickers && root.advanced-clicks: ControlPanel {
-                    heading: "Double click";
-                    controls: Dashboard.double-controls;
+                if root.page == AppPage.clickers && root.advanced-clicks: Panel {
+                    HorizontalLayout {
+                        spacing: 8px;
+                        SectionTitle { text: "Double click"; horizontal-stretch: 1; vertical-alignment: center; }
+                        for setting in Dashboard.double-controls: ControlAction { setting: setting; }
+                    }
+                    NumberFields { fields: Dashboard.double-fields; }
                 }
                 if root.page == AppPage.profiles: Panel {
                     SectionTitle { text: "Saved profiles"; }

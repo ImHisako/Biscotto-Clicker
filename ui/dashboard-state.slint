@@ -33,9 +33,12 @@ export global Dashboard {
     in property<string> version;
     in property<[Control]> left-controls;
     in property<[Control]> right-controls;
+    in property<[Control]> left-rates;
+    in property<[Control]> right-rates;
     in property<[Control]> left-options;
     in property<[Control]> right-options;
     in property<[Control]> double-controls;
+    in property<[Control]> double-fields;
     in property<[Control]> record-controls;
     in property<[Control]> playback-controls;
     in property<[Control]> sound-controls;
@@ -45,6 +48,7 @@ export global Dashboard {
     in property<color> accent: #ffba78;
     in property<[bool]> hotbar;
     in property<bool> hotbar-available;
+    in property<bool> use-average-cps;
     in property<bool> left-running;
     in property<bool> right-running;
     in property<int> target-mode: 1;

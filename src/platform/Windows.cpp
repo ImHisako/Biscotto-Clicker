@@ -28,6 +28,21 @@ bool minecraft_title(std::wstring_view title)
            title[version] >= L'0' && title[version] <= L'9';
 }
 
+bool lunar_title(std::wstring_view title)
+{
+    constexpr std::wstring_view prefix = L"Lunar Client";
+    if (!title.starts_with(prefix))
+        return false;
+    title.remove_prefix(prefix.size());
+    if (title.empty())
+        return true;
+
+    // Accept a version followed by build or session details, including bracketed versions.
+    const auto version = title.find_first_not_of(L" \t([:-");
+    return version != std::wstring_view::npos && version > 0 &&
+           title[version] >= L'0' && title[version] <= L'9';
+}
+
 bool is_java_process(DWORD pid)
 {
     const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -44,19 +59,22 @@ bool is_java_process(DWORD pid)
     return _wcsicmp(name.data(), L"javaw.exe") == 0 || _wcsicmp(name.data(), L"java.exe") == 0;
 }
 
-MinecraftBackend detect_backend(const ProcInfo& window)
+MinecraftWindow detect_minecraft(const ProcInfo& window)
 {
-    if (!minecraft_title(window.title))
-        return MinecraftBackend::None;
+    const bool lunar = lunar_title(window.title);
+    if (!lunar && !minecraft_title(window.title))
+        return {};
+
+    const auto client = lunar ? MinecraftClient::Lunar : MinecraftClient::Java;
     if (window.class_name == L"LWJGL")
-        return MinecraftBackend::Lwjgl;
+        return {MinecraftBackend::Lwjgl, client};
     if (window.class_name == L"GLFW30")
-        return MinecraftBackend::Glfw;
+        return {MinecraftBackend::Glfw, client};
     if (window.class_name == L"SDL_app")
-        return MinecraftBackend::Sdl;
+        return {MinecraftBackend::Sdl, client};
     if (is_java_process(window.proc_id))
-        return MinecraftBackend::Unknown;
-    return MinecraftBackend::None;
+        return {MinecraftBackend::Unknown, client};
+    return {};
 }
 
 ProcInfo describe_window(HWND window)
@@ -81,13 +99,13 @@ ProcInfo describe_window(HWND window)
     wchar_t class_name[256]{};
     GetClassNameW(window, class_name, static_cast<int>(std::size(class_name)));
     ProcInfo info{pid, std::move(title), window, class_name};
-    info.minecraft = detect_backend(info);
+    info.minecraft = detect_minecraft(info);
     return info;
 }
 
 bool is_minecraft(const ProcInfo& info)
 {
-    return info.minecraft != MinecraftBackend::None;
+    return info.minecraft.backend != MinecraftBackend::None;
 }
 
 BOOL CALLBACK collect_window(HWND window, LPARAM data)
@@ -101,7 +119,7 @@ BOOL CALLBACK collect_window(HWND window, LPARAM data)
 void set_target(ProcInfo info)
 {
     target_window = std::move(info);
-    target_uses_native_input = target_window.minecraft == MinecraftBackend::Sdl;
+    target_uses_native_input = target_window.minecraft.backend == MinecraftBackend::Sdl;
     clicking_window = target_window.hwnd;
 }
 
@@ -126,8 +144,8 @@ ProcInfo find_custom_window()
     auto window = describe_window(selected_custom_window.hwnd);
     if (window.proc_id == selected_custom_window.proc_id && window.class_name == selected_custom_window.class_name)
     {
-        // Keep the backend if the selected game changes its title in-game.
-        if (window.minecraft == MinecraftBackend::None)
+        // Keep the game details if the selected window changes its title in-game.
+        if (!is_minecraft(window))
             window.minecraft = selected_custom_window.minecraft;
         selected_custom_window = window;
         return window;

@@ -98,11 +98,74 @@ export component ControlLine inherits HorizontalLayout {
     }
 }
 
+export component NumberFields inherits HorizontalLayout {
+    in property<[Control]> fields;
+    spacing: 6px;
+    for field in root.fields: VerticalLayout {
+        horizontal-stretch: field.available ? 1 : 0;
+        spacing: 2px;
+        if field.available: Text {
+            text: field.label;
+            color: Colors.secondary;
+            font-size: 11px;
+        }
+        if field.available: SpinBox {
+            minimum: field.minimum;
+            maximum: field.maximum;
+            value: field.value;
+            accessible-label: field.label;
+            edited(value) => { Dashboard.change-control(field.id, value); }
+        }
+    }
+}
+
+export component ControlAction inherits HorizontalLayout {
+    in property<Control> setting;
+    if root.setting.kind == ControlKind.toggle: CheckBox {
+        text: root.setting.label;
+        checked: root.setting.value != 0;
+        enabled: root.setting.available;
+        toggled => { Dashboard.change-control(root.setting.id, self.checked ? 1 : 0); }
+    }
+    if root.setting.kind == ControlKind.shortcut: Button {
+        text: root.setting.hint;
+        accessible-label: root.setting.label;
+        clicked => { Dashboard.change-control(root.setting.id, 0); }
+    }
+}
+
+export component ToggleGrid inherits VerticalLayout {
+    in property<string> heading;
+    in property<[Control]> controls;
+    in property<int> columns: 1;
+    spacing: 3px;
+    SectionTitle { text: root.heading; font-size: 13px; }
+    Rectangle {
+        property<length> row-height: 24px;
+        property<length> cell-width: self.width / root.columns;
+        min-height: ceil(root.controls.length * 1.0 / root.columns) * self.row-height;
+        max-height: self.min-height;
+        for setting[index] in root.controls: CheckBox {
+            x: (index - floor(index / root.columns) * root.columns) * parent.cell-width;
+            y: floor(index / root.columns) * parent.row-height;
+            width: parent.cell-width;
+            height: parent.row-height;
+            text: setting.label;
+            font-size: 12px;
+            checked: setting.value != 0;
+            enabled: setting.available;
+            toggled => { Dashboard.change-control(setting.id, self.checked ? 1 : 0); }
+        }
+    }
+}
+
 export component ControlPanel inherits Panel {
     gap: 4px;
     in property<string> heading;
     in property<[Control]> controls;
+    in property<[Control]> fields;
     in property<bool> show-toggle;
+    in property<bool> show-average-toggle;
     in property<ControlId> toggle-id;
     in property<bool> running;
     HorizontalLayout {
@@ -113,6 +176,11 @@ export component ControlPanel inherits Panel {
             text: root.heading;
             horizontal-stretch: 1;
             vertical-alignment: center;
+        }
+        if root.show-average-toggle: CheckBox {
+            text: "Average CPS";
+            checked: Dashboard.use-average-cps;
+            toggled => { Dashboard.change-control(ControlId.left-one-slider, self.checked ? 1 : 0); }
         }
         if root.show-toggle: CheckBox {
             text: "On";
@@ -125,9 +193,9 @@ export component ControlPanel inherits Panel {
     for setting in root.controls: ControlLine {
         setting: setting;
         visible: !(root.show-toggle && setting.id == root.toggle-id)
-            && (setting.available || (setting.id != ControlId.left-average
-                && setting.id != ControlId.left-min && setting.id != ControlId.left-max));
+            && !(root.show-average-toggle && setting.id == ControlId.left-one-slider);
     }
+    if root.fields.length > 0: NumberFields { fields: root.fields; }
     Rectangle { vertical-stretch: 1; }
 }
 
