@@ -1,0 +1,51 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.configuration }} x64
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          vs-version: '[17.0,18.0)'
+          msbuild-architecture: x64
+
+      - name: Build Biscotto Clicker
+        shell: pwsh
+        run: msbuild BiscottoClicker.sln /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
+
+      - name: Prepare release artifact
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist
+          Copy-Item -LiteralPath 'bin/Release/BiscottoClicker.exe', 'LICENSE' -Destination dist
+
+      - name: Upload Windows executable
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: BiscottoClicker-Windows-x64
+          path: dist/
+          if-no-files-found: error

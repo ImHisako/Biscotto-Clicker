@@ -1,10 +1,20 @@
 #include "pch.h"
 #include "ClickRecorder.h"
-#include "Toad.h"
+#include "app/AppState.h"
+#include "audio/SoundPlayer.h"
+#include "audio/SoundSettings.h"
+#include "clicker/ClickerSettings.h"
+#include "common/Helpers.h"
+#include "common/Logger.h"
 
-namespace fs = std::filesystem;
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
-auto start_clock = std::chrono::high_resolution_clock::now();
+namespace
+{
+auto start_clock = std::chrono::steady_clock::now();
+}
 
 ClickRecorder::~ClickRecorder()
 {
@@ -14,56 +24,36 @@ ClickRecorder::~ClickRecorder()
 
 void ClickRecorder::CalcVars()
 {
+	std::lock_guard lock(m_recordMutex);
 	float fulltime = 0;
-	for (float click_delay : toad::clickrecorder::click_delays)
-		fulltime += click_delay / toad::clickrecorder::multiplier;
+	for (float click_delay : biscotto::clickrecorder::click_delays)
+		fulltime += click_delay / biscotto::clickrecorder::multiplier;
 
-	toad::clickrecorder::total_clicks = toad::clickrecorder::click_delays.size() / 2;
-	toad::clickrecorder::average_cps = (toad::clickrecorder::total_clicks / fulltime) * 1000;
+	biscotto::clickrecorder::total_clicks = biscotto::clickrecorder::click_delays.size() / 2;
+	biscotto::clickrecorder::average_cps = fulltime > 0 ? (biscotto::clickrecorder::total_clicks / fulltime) * 1000 : 0;
 }
 
 void ClickRecorder::Reset()
 {
+	std::lock_guard lock(m_recordMutex);
 	this->isFirst_click = 0;
 	this->k = 0;
-	toad::clickrecorder::click_delays.clear();
-	toad::clickrecorder::fulltime = 0;
-	toad::clickrecorder::average_cps = 0.0;
+	biscotto::clickrecorder::click_delays.clear();
+	biscotto::clickrecorder::fulltime = 0;
+	biscotto::clickrecorder::average_cps = 0.0;
 }
 
 void ClickRecorder::VarsCheckThread()
 {
-	while (m_recordFlag)
+	std::unique_lock lock(m_recordMutex);
+	while (!m_recordCV.wait_for(lock, std::chrono::milliseconds(10), [&] { return !m_recordFlag; }))
 	{
-		std::unique_lock lock(m_recordMutex);
-		m_recordCV.wait(lock, [&] {return !m_recordFlag || toad::clickrecorder::enabled; });
-
-		if (!toad::clickrecorder::enabled)
+		const auto idle = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_clock);
+		if (biscotto::clickrecorder::record_status == biscotto::clickrecorder::recordStatus::RECORDING &&
+		    biscotto::clickrecorder::skip_on_delay && idle.count() > biscotto::clickrecorder::skip_delay)
 		{
-			toad::clickrecorder::record_status = toad::clickrecorder::recordStatus::NOT_RECORDING;
-			can_save = false;
-		}
-
-		if (!m_recordFlag)
-			break;
-
-		elapsed = std::chrono::duration_cast<std::chrono::duration<float, std::milli>>(std::chrono::high_resolution_clock::now() - start_clock);
-
-		if (!toad::clickrecorder::enabled) 
-		{ 
-			toad::clickrecorder::record_status = toad::clickrecorder::recordStatus::NOT_RECORDING;
-			can_save = false; 
-		}
-
-		else
-			can_save = true;
-
-		if (toad::clickrecorder::record_status != toad::clickrecorder::recordStatus::AWAITING_FOR_CLICK && can_save && toad::clickrecorder::skip_on_delay && (float)elapsed.count() > toad::clickrecorder::skip_delay * 1000)
-		{
-			start_clock = std::chrono::high_resolution_clock::now();
 			isFirst_click = -1;
-			toad::clickrecorder::record_status = toad::clickrecorder::recordStatus::SKIPPING_NEXT_CLICK;
-			can_save = false;
+			biscotto::clickrecorder::record_status = biscotto::clickrecorder::recordStatus::SKIPPING_NEXT_CLICK;
 		}
 	}
 	
@@ -71,70 +61,92 @@ void ClickRecorder::VarsCheckThread()
 
 void ClickRecorder::SaveDelay()
 {
+	std::lock_guard lock(m_recordMutex);
 	if (!can_save)
 		return;
 
 	if (isFirst_click <= 0) {
-		start_clock = std::chrono::high_resolution_clock::now();
+		start_clock = std::chrono::steady_clock::now();
 		isFirst_click++;
 	}
 	else
 	{
-		toad::clickrecorder::record_status = toad::clickrecorder::recordStatus::RECORDING;
+		biscotto::clickrecorder::record_status = biscotto::clickrecorder::recordStatus::RECORDING;
 
-		elapsed = std::chrono::duration_cast<std::chrono::duration<float, std::milli>>(std::chrono::high_resolution_clock::now() - start_clock);
-		toad::clickrecorder::click_delays.emplace_back(float(elapsed.count()));
-		toad::clickrecorder::fulltime += float(elapsed.count());
-		start_clock = std::chrono::high_resolution_clock::now();
+		elapsed = std::chrono::steady_clock::now() - start_clock;
+		biscotto::clickrecorder::click_delays.emplace_back(float(elapsed.count()));
+		biscotto::clickrecorder::fulltime += float(elapsed.count());
+		start_clock = std::chrono::steady_clock::now();
 
 		k++;
 		if (k % 2 == 0) 
-			toad::clickrecorder::total_clicks++;
-		toad::clickrecorder::average_cps = (toad::clickrecorder::total_clicks / toad::clickrecorder::fulltime) * 1000;
+			biscotto::clickrecorder::total_clicks++;
+		const auto fulltime = biscotto::clickrecorder::fulltime;
+		biscotto::clickrecorder::average_cps = fulltime > 0 ? (biscotto::clickrecorder::total_clicks / fulltime) * 1000 : 0;
 	}
+}
+
+size_t ClickRecorder::DelayCount()
+{
+	std::lock_guard lock(m_recordMutex);
+	return biscotto::clickrecorder::click_delays.size();
 }
 
 bool ClickRecorder::LoadFile(const std::string& name, const std::string& ext)
 {
-	toad::clickrecorder::click_delays.clear();
-
-	std::ifstream f;
-	//custom_ext ? f.open(toad::misc::exePath + "\\" + name, std::ios::in) : f.open(toad::misc::exePath + "\\" + name + ext, std::ios::in);
-	f.open(toad::misc::exe_path / (name + ext), std::ios::in);
-
-	if (!f.is_open()) {
+	std::ifstream f(biscotto::misc::exe_path / (name + ext));
+	if (!f)
+	{
 		LOG_ERROR("failed to open file");
 		return false;
 	}
 
+	std::vector<float> delays;
 	float num;
-	while (f >> num) {
-		toad::clickrecorder::click_delays.emplace_back(num);
+	while (f >> num)
+	{
+		if (!std::isfinite(num) || num < 0)
+			return false;
+		delays.push_back(num);
 	}
-
-	f.close();
-
-	LOG_DEBUG("File loaded");
-
-	//calculate things again after successful load
-	this->CalcVars();
-
+	if (f.bad() || !f.eof())
+		return false;
+	const bool restart_playback = IsPlaybackThreadAlive();
+	StopPlaybackThread();
+	{
+		std::lock_guard lock(m_recordMutex);
+		biscotto::clickrecorder::click_delays = std::move(delays);
+	}
+	biscotto::clickrecorder::click_start_point = 0;
+	CalcVars();
+	if (restart_playback)
+		StartPlaybackThread();
 	return true;
 }
 
 void ClickRecorder::SaveFile(const std::string& name, const std::string& ext)
 {
-	std::ofstream o;
-	//custom_ext ? o.open(name, std::ios_base::out) : o.open(name + ".txt", std::ios_base::out);
-	o.open(name + ext, std::ios_base::out);
-
-	for (float click_delay : toad::clickrecorder::click_delays) o << click_delay << std::endl;
-
-	o.close();
+	std::vector<float> delays;
+	{
+		std::lock_guard lock(m_recordMutex);
+		delays = biscotto::clickrecorder::click_delays;
+	}
+	std::ofstream output(biscotto::misc::exe_path / (name + ext));
+	for (const float delay : delays)
+		output << delay << '\n';
+	output.close();
+	if (!output)
+		LOG_ERROR("[Recorder] Could not save recording");
 }
 
 void ClickRecorder::StartPlaybackThread()
 {
+	if (m_playbackThread.joinable())
+		return;
+	{
+		std::lock_guard lock(m_recordMutex);
+		playback_delays_ = biscotto::clickrecorder::click_delays;
+	}
 	m_playbackFlag = true;
 	m_playbackThread = std::thread{ &ClickRecorder::PlaybackThread, this };
 }
@@ -159,6 +171,12 @@ bool ClickRecorder::IsPlaybackThreadAlive() const
 
 void ClickRecorder::StartRecordingThread()
 {
+	if (m_recordThread.joinable())
+		return;
+	{
+		std::lock_guard lock(m_recordMutex);
+		can_save = true;
+	}
 	m_recordFlag = true;
 	m_recordThread = std::thread{ &ClickRecorder::VarsCheckThread, this };
 }
@@ -168,6 +186,7 @@ void ClickRecorder::StopRecordingThread()
 	{
 		std::lock_guard lock(m_recordMutex);
 		m_recordFlag = false;
+		can_save = false;
 	}
 
 	m_recordCV.notify_one();
@@ -181,95 +200,76 @@ bool ClickRecorder::IsRecordingThreadAlive() const
 	return m_recordFlag;
 }
 
-void ClickRecorder::PlaybackThread()
+bool ClickRecorder::WaitPlaybackDelay(std::chrono::microseconds delay)
 {
-	while (m_playbackFlag)
+	using namespace std::chrono;
+	if (biscotto::misc::compatibility_mode && delay <= milliseconds(20))
 	{
-		std::unique_lock lock(m_playbackMutex);
-		m_playbackCV.wait(lock, [&] { return !m_playbackFlag || toad::clickrecorder::playback_enabled; });
-
-		if (!m_playbackFlag)
-			break;
-
-		if (GetAsyncKeyState(VK_LBUTTON))
-		{
-			for (uint32_t i = toad::clickrecorder::click_start_point, j = toad::clickrecorder::click_start_point + 1; j < toad::clickrecorder::click_delays.size(); i++, j++)
-			{
-				if (!toad::clickrecorder::playback_enabled)
-				{
-					toad::clickrecorder::click_start_point = i % 2 == 0 ? i : i + 1;
-					break;
-				}
-
-				if (!GetAsyncKeyState(VK_LBUTTON))
-				{
-					if (toad::clickrecorder::randomize_start_point)
-						toad::clickrecorder::click_start_point = toad::random_int(0, toad::clickrecorder::click_delays.size());
-					else
-						toad::clickrecorder::click_start_point = i;
-
-					if (toad::clickrecorder::click_start_point % 2 != 0)
-						toad::clickrecorder::click_start_point++;
-
-					break;
-				}
-
-				if (toad::clicker::cursor_visible && !toad::clickrecorder::inventory)
-				{
-					toad::clickrecorder::click_start_point = i % 2 == 0 ? i : i + 1;
-					break;
-				}
-
-				int delay = toad::misc::compatibility_mode ? toad::clickrecorder::click_delays[i] / toad::clickrecorder::multiplier * 1000 - 1 : toad::clickrecorder::click_delays[i] / toad::clickrecorder::multiplier * 1000;
-				int delay2 = toad::misc::compatibility_mode ? toad::clickrecorder::click_delays[j] / toad::clickrecorder::multiplier * 1000 - 1 : toad::clickrecorder::click_delays[j] / toad::clickrecorder::multiplier * 1000;
-
-				//loop
-				if (j == toad::clickrecorder::click_delays.size() - 1)
-				{
-					i = 0;
-					j = 1;
-				}
-
-				if (toad::misc::compatibility_mode)
-				{
-					toad::precise_sleep(delay / 1e6);
-				}
-				else
-				{
-					std::this_thread::sleep_for(std::chrono::microseconds(delay));
-				}
-
-				PostMessage(toad::clicking_window, WM_LBUTTONDOWN, MKF_LEFTBUTTONDOWN, LPARAM((pt.x, pt.y)));
-
-				if (toad::clicksounds::enabled && !toad::clicksounds::selected_clicksounds.empty())
-				{
-					selected_clicksound = (size_t)toad::random_int(0, toad::clicksounds::selected_clicksounds.size() - 1);
-					auto& sound = toad::clicksounds::selected_clicksounds[selected_clicksound];
-					p_SoundPlayer->TriggerSoundPlay(sound.first.string());
-				}
-
-				if (toad::misc::compatibility_mode)
-				{
-					toad::precise_sleep(delay2 / 1e6);
-				}
-				else
-				{
-					std::this_thread::sleep_for(std::chrono::microseconds(delay2));
-				}
-
-				if (toad::clicksounds::enabled && !toad::clicksounds::selected_clicksounds.empty())
-				{
-					auto& sound = toad::clicksounds::selected_clicksounds[selected_clicksound];
-					if (!sound.second.empty())
-						p_SoundPlayer->TriggerSoundPlay(sound.second.string());
-				}
-				PostMessage(toad::clicking_window, WM_LBUTTONUP, 0, LPARAM((pt.x, pt.y)));
-			}
-		}
+		biscotto::precise_sleep(duration<double>(delay).count());
+		return m_playbackFlag;
 	}
+	std::unique_lock lock(m_playbackMutex);
+	return !m_playbackCV.wait_for(lock, delay, [&] { return !m_playbackFlag; });
 }
 
-bool toad::clickrecorder::is_start_point_valid()
+void ClickRecorder::PlaybackThread()
 {
-	return toad::clickrecorder::click_start_point % 2 == 0;
+	using namespace std::chrono;
+	using namespace biscotto;
+	using namespace clickrecorder;
+	size_t index = 0;
+	bool was_playing = false;
+
+	while (m_playbackFlag)
+	{
+		const HWND target = clicking_window;
+		if (playback_delays_.size() < 2 || !target || !(GetAsyncKeyState(VK_LBUTTON) & 0x8000) ||
+		    (clicker::cursor_visible && !inventory))
+		{
+			if (was_playing)
+			{
+				if (randomize_start_point)
+					index = static_cast<size_t>(random_int(0, static_cast<int>(playback_delays_.size() / 2) - 1)) * 2;
+				click_start_point = static_cast<int>(index);
+				was_playing = false;
+			}
+			WaitPlaybackDelay(milliseconds(10));
+			continue;
+		}
+
+		if (!was_playing)
+		{
+			const int requested_index = click_start_point;
+			index = requested_index > 0 ? static_cast<size_t>(requested_index) : 0;
+			index -= index % 2;
+			was_playing = true;
+		}
+		if (index + 1 >= playback_delays_.size())
+			index = 0;
+
+		const auto delay_at = [&](size_t position) {
+			const double micros = playback_delays_[position] * 1000.0 / multiplier;
+			return microseconds(static_cast<int>(std::min(micros, static_cast<double>(std::numeric_limits<int>::max()))));
+		};
+		if (!WaitPlaybackDelay(delay_at(index)))
+			return;
+
+		POINT point{};
+		GetCursorPos(&point);
+		ScreenToClient(target, &point);
+		const LPARAM position = MAKELPARAM(point.x, point.y);
+		PostMessageW(target, WM_LBUTTONDOWN, MK_LBUTTON, position);
+
+		const auto sounds = clicksounds::pick_click_sounds();
+		if (!sounds.first.empty())
+			p_SoundPlayer->TriggerSoundPlay(sounds.first);
+
+		const bool keep_playing = WaitPlaybackDelay(delay_at(index + 1));
+		PostMessageW(target, WM_LBUTTONUP, 0, position);
+		if (!keep_playing)
+			return;
+		if (!sounds.second.empty())
+			p_SoundPlayer->TriggerSoundPlay(sounds.second);
+		index += 2;
+	}
 }

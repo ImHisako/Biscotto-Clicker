@@ -1,5 +1,12 @@
 #pragma once
 
+#include <Windows.h>
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <thread>
+
 class LeftClicker {
 public:
 	void StartThread();
@@ -22,9 +29,9 @@ protected:
 
 protected:
 	std::thread m_thread;
-	std::atomic_bool m_threadFlag;
+	std::atomic_bool m_threadFlag{false};
 
-	size_t selected_clicksound = 0;
+	std::filesystem::path mouse_up_sound_;
 
 	// #TODO Abstract rand
 	int boost_counter = 0;

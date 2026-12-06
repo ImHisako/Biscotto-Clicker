@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "Jitter.h"
-#include "../Toad.h"
+#include "app/AppState.h"
+#include "clicker/ClickerSettings.h"
+#include "common/Helpers.h"
 
 Jitter::~Jitter()
 {
@@ -11,15 +13,17 @@ void Jitter::DoJitter()
 {
 	std::unique_lock lock(m_mutex);
 
-	if (toad::random_int(0, 100) < toad::jitter::chance) {
-
-		p_Jitter->SetJitterPos();
+	if (m_threadFlag && biscotto::random_int(0, 100) < biscotto::jitter::chance)
+	{
+		SetJitterPos();
 		m_cv.notify_one();
 	}
 }
 
 void Jitter::StartThread()
 {
+    if (m_thread.joinable())
+        return;
     m_threadFlag = true;
 	m_thread = std::thread(&Jitter::Thread, this);
 }
@@ -67,8 +71,8 @@ void Jitter::MoveMouseY(int i)
 void Jitter::SetJitterPos()
 {
     Reset();
-    m_dst.x = m_origin.x + toad::random_int(-toad::jitter::intensity_X, toad::jitter::intensity_X);
-    m_dst.y = m_origin.y + toad::random_int(-toad::jitter::intensity_Y, toad::jitter::intensity_Y);
+    m_dst.x = m_origin.x + biscotto::random_int(-biscotto::jitter::intensity_X, biscotto::jitter::intensity_X);
+    m_dst.y = m_origin.y + biscotto::random_int(-biscotto::jitter::intensity_Y, biscotto::jitter::intensity_Y);
 }
 
 void Jitter::Thread()
@@ -78,7 +82,7 @@ void Jitter::Thread()
 		if (m_pt.x == m_dst.x && m_pt.y == m_dst.y)
 		{
 			std::unique_lock lock(m_mutex);
-			m_cv.wait(lock, [&] { return !m_threadFlag || (toad::jitter::enabled && GetAsyncKeyState(VK_LBUTTON) && toad::window_is_focused(toad::clicking_window)); });
+			m_cv.wait(lock, [&] { return !m_threadFlag || (biscotto::jitter::enabled && GetAsyncKeyState(VK_LBUTTON) && biscotto::window_is_focused(biscotto::clicking_window)); });
         }
 
         if (!m_threadFlag)
@@ -98,6 +102,6 @@ void Jitter::Thread()
 
         //LOG_DEBUGF("moved mouse pt(%lu, %lu) dst(%lu, %lu)", m_pt.x, m_pt.y, m_dst.x, m_dst.y);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(toad::random_int(3, 10)));
+        std::this_thread::sleep_for(std::chrono::milliseconds(biscotto::random_int(3, 10)));
     }
 }

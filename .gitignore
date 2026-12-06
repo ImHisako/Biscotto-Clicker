@@ -1,6 +1,9 @@
 .vs/
 bin/
 bin-Inter/
+build/
+dist/
+*.vcxproj.user
 
 *.ini
 *.txt

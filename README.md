@@ -1,65 +1,39 @@
-toadclicker
-===========
+# Biscotto Clicker
 
-An autoclicker made for minecraft with lots of features, currently only supports Windows. 
+Biscotto Clicker is a Windows autoclicker with configurable left and right clicks, hotkeys, click sounds, and click recording and playback. It is based on [Toad Clicker by Steve987321 and contributors](https://github.com/Steve987321/toadclicker).
 
-## Installation
-You can download a precompiled binary of the autoclicker [here](https://github.com/Steve987321/toadclicker/releases/).
-After downloading and running the exe file, a menu will open. If this fails please create an [issue](https://github.com/Steve987321/toadclicker/issues). 
+## Download
 
-## Compiling
-*It is recommended to use Visual Studio 2022*
+Open the latest successful run of [Build Windows](https://github.com/ImHisako/Biscotto-Clicker/actions/workflows/build.yml). Under **Artifacts**, download **BiscottoClicker-Windows-x64**, extract it, and run `BiscottoClicker.exe`.
 
-1. Clone the repository and open the .sln file. 
+The workflow builds Debug and Release for Windows x64 on pushes to `main`, pull requests, and manual runs. The downloadable artifact contains the Release executable and the license.
 
-1. Set the solution configuration to **Release** and the platform to **x64**.
+## Build locally
 
-1. Press **CTRL+SHIFT+B** to start compiling. 
+Install Visual Studio 2022 with **Desktop development with C++** and a Windows SDK. Open `BiscottoClicker.sln`, select **Release | x64**, then build the solution. From a Visual Studio Developer PowerShell, the equivalent command is:
 
-## Errors
-If you are experiencing a bug, error or you want to suggest a feature, create an [issue](https://github.com/Steve987321/toadclicker/issues).
-If you require help or direct assistance you can join [the toad discord](https://discord.gg/xVcj9NaDwr). 
+```powershell
+msbuild BiscottoClicker.sln /m /p:Configuration=Release /p:Platform=x64
+```
 
-Provide screenshots or details as much as you can so there will be no need for extra questions.
+The executable is written to `bin/Release/BiscottoClicker.exe`. To regenerate the Visual Studio files with Premake, run `premake5 vs2022` and open the generated solution in `build/vs2022/`.
 
-## Features
+## Profiles and recordings
 
-**Clicker Tab**
-- Left Autoclicker (5-20cps)
-- Rmb lock
-- Click in inventory
-- Blatant Mode
-- Prioritize higher cps
-- One slider
-- Slot Whitelist
+Keep profile files next to the executable. The **configs** tab lists both `.biscotto` and legacy `.toad` profiles. Saving a legacy profile creates a `.biscotto` copy. New profiles use `.biscotto`. Place `.wav` and `.raw` click sounds beside the executable. Recordings use `.txt` by default, with a custom extension available from the recorder tab.
 
-- Right Autoclicker (5-30cps)
-- Click in inventory
-- Click only in inventory
+## Source layout
 
-- Click sounds (.wav & [.raw](https://github.com/Steve987321/toadclicker/releases/tag/v1.7.0)(when using a custom output device))
-- Double clicker(delay, chance, min interval, max interval)
+| Folder | Responsibility |
+|---|---|
+| `src/app` | Windows entry point, application lifecycle, and startup |
+| `src/ui` | ImGui window, theme, and individual tabs |
+| `src/clicker` | Left and right clicks, double clicks, jitter, and recording |
+| `src/config` | Profile discovery, validation, and JSON persistence |
+| `src/input` | Hotkeys, mouse hook, and Minecraft hotbar keys |
+| `src/audio` | Click sound playback and audio devices |
+| `src/platform` | Windows enumeration and target window selection |
+| `src/common` | Logging, timing, and shared utilities |
+| `vendor` | Bundled Dear ImGui and nlohmann/json |
 
-**Configs Tab**
-- Custom config system
-- Save, create and load your custom configs. 
-
-**Recorder Tab**
-- Settings and info box (unbind on toggle off, custom file ext, skip delay after time, multiplier, etc.)
-- Record click delays and play them back
-- Save and load system
-- See average cps, record status, total clicks and delays. 
-
-**Misc Tab**
-- Beep on toggle
-- Compatibility mode
-- Use mouse_event (use the mouse_event windows api function to send clicks)
-- Hide bind
-- Custom Window options
-- Jitter
-- Set color themes
-- Rainbow mode (hue loop)
-
-## GUI
-
-![image](https://github.com/Steve987321/toadclicker/assets/88980055/0dbc1461-5af7-44a0-91a5-32c24ae471ac)
+Licensed under the [GNU General Public License v3.0](LICENSE).

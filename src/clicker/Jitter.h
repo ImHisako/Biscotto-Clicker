@@ -1,5 +1,12 @@
 #pragma once
 
+#include <Windows.h>
+#include <atomic>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
+
 class Jitter
 {
 public:
@@ -25,7 +32,7 @@ private:
 	POINT m_pt = {};
 	POINT m_dst = {};
 
-	std::atomic_bool m_threadFlag;
+	std::atomic_bool m_threadFlag{false};
 	std::condition_variable m_cv;
 	std::mutex m_mutex;
 	std::thread m_thread;
