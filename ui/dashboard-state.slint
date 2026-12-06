@@ -1,0 +1,78 @@
+export enum ControlKind { toggle, number, choice, shortcut }
+
+export enum ControlId {
+    left-enabled, left-mode, left-key, left-timing, left-min, left-max,
+    left-average, left-one-slider, left-higher, left-extended, left-inventory,
+    left-lock, left-whitelist,
+    right-enabled, right-mode, right-key, right-timing, right-min, right-max,
+    right-inventory, right-only-inventory,
+    double-enabled, double-key, double-delay, double-chance, double-min, double-max,
+    record-enabled, record-key, record-auto-unbind, record-skip, record-skip-tenths,
+    record-custom-extension, play-enabled, play-key, play-inventory, play-random,
+    play-multiplier, play-start,
+    sound-enabled, sound-custom, sound-output, sound-random, sound-volume,
+    sound-min, sound-max,
+    beep, compatibility, windows-input, hide-key,
+    jitter-enabled, jitter-x, jitter-y, jitter-chance,
+    custom-accent, accent-red, accent-green, accent-blue, cycle-hue, hue-speed,
+}
+
+export struct Control {
+    id: ControlId,
+    kind: ControlKind,
+    label: string,
+    hint: string,
+    value: int,
+    minimum: int,
+    maximum: int,
+    choices: [string],
+    available: bool,
+}
+
+export global Dashboard {
+    in property<string> version;
+    in property<[Control]> left-controls;
+    in property<[Control]> right-controls;
+    in property<[Control]> double-controls;
+    in property<[Control]> record-controls;
+    in property<[Control]> playback-controls;
+    in property<[Control]> sound-controls;
+    in property<[Control]> input-controls;
+    in property<[Control]> jitter-controls;
+    in property<[Control]> appearance-controls;
+    in property<color> accent: #ffba78;
+    in property<[bool]> hotbar;
+    in property<bool> hotbar-available;
+    in property<bool> left-running;
+    in property<bool> right-running;
+    in property<int> target-mode: 1;
+    in property<string> target-title: "No target selected";
+    in property<string> target-detail;
+    in property<bool> target-focused;
+    in property<[string]> windows;
+    in property<[string]> profiles;
+    in-out property<string> profile-name;
+    in property<[string]> sound-files;
+    in property<[string]> sound-pairs;
+    in property<string> recorder-status: "Idle";
+    in property<int> recorded-clicks;
+    in property<int> recorded-delays;
+    in property<string> average-cps: "0.0";
+    in property<string> notice;
+
+    callback change-control(ControlId, int);
+    callback change-slot(int, bool);
+    callback change-target-mode(int);
+    callback refresh-windows();
+    callback filter-windows(string);
+    callback choose-window(int);
+    callback refresh-profiles();
+    callback load-profile(int);
+    callback save-profile(string);
+    callback read-recording(string, string);
+    callback write-recording(string, string);
+    callback refresh-sounds();
+    callback add-sound(int, int);
+    callback remove-sound(int);
+    callback preview-sound(int);
+}

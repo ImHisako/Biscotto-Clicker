@@ -25,22 +25,34 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@v3
-        with:
-          vs-version: '[17.0,18.0)'
-          msbuild-architecture: x64
+      - name: Extract Slint C++ SDK
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'Slint-cpp-1.19.1-win64-MSVC-AMD64.exe'
+          $sdk = Join-Path $env:RUNNER_TEMP 'slint-sdk'
+          Invoke-WebRequest 'https://github.com/slint-ui/slint/releases/download/v1.19.1/Slint-cpp-1.19.1-win64-MSVC-AMD64.exe' -OutFile $archive
+          $expected = '0f859dad80517120094cce5acace65c4cace24bd25329f29806ad1d8c561a4be'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected Slint SDK checksum'
+          }
+          7z x $archive "-o$sdk" -y
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the Slint SDK' }
+          $config = Get-ChildItem -LiteralPath $sdk -Filter SlintConfig.cmake -File -Recurse | Select-Object -First 1
+          if (!$config) { throw 'SlintConfig.cmake is missing from the SDK' }
+          "Slint_DIR=$($config.DirectoryName)" >> $env:GITHUB_ENV
+
+      - name: Configure Visual Studio project
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DSlint_DIR=$env:Slint_DIR"
 
       - name: Build Biscotto Clicker
         shell: pwsh
-        run: msbuild BiscottoClicker.sln /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
+        run: cmake --build build --config ${{ matrix.configuration }} --parallel
 
       - name: Prepare release artifact
         if: matrix.configuration == 'Release'
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path dist
-          Copy-Item -LiteralPath 'bin/Release/BiscottoClicker.exe', 'LICENSE' -Destination dist
+        run: cmake --install build --config Release --prefix dist
 
       - name: Upload Windows executable
         if: matrix.configuration == 'Release'

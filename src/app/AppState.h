@@ -25,7 +25,6 @@ namespace biscotto
     }
 
     inline std::atomic<HWND> clicking_window{nullptr};
-    inline bool is_running = false;
     inline bool options_found = false;
     inline std::vector<int> hotbar_virtual_keycodes;
 }

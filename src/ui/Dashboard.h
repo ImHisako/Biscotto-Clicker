@@ -2,5 +2,5 @@
 
 namespace biscotto::ui
 {
-    void render_ui();
+    void run_dashboard();
 }

@@ -8,6 +8,7 @@
 #include "clicker/DoubleClicker.h"
 #include "clicker/Jitter.h"
 #include "common/Logger.h"
+#include "common/Helpers.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
@@ -68,6 +69,9 @@ void visit_profile_fields(Field field)
     field("main_colr", theme::main_col[0]);
     field("main_colg", theme::main_col[1]);
     field("main_colb", theme::main_col[2]);
+    field("custom_accent", theme::custom_accent);
+    field("cycle_hue", theme::hue_loop_mode);
+    field("hue_speed", theme::speed);
     field("jenabled", jitter::enabled);
     field("jyintensity", jitter::intensity_Y);
     field("jxintensity", jitter::intensity_X);
@@ -140,7 +144,7 @@ bool load_profile(const fs::path& path)
     std::ifstream input(path);
     if (!input)
     {
-        LOG_ERRORF("[Config] Could not open %s", path.u8string().c_str());
+        LOG_ERRORF("[Config] Could not open %s", path_to_utf8(path).c_str());
         return false;
     }
 
@@ -151,7 +155,7 @@ bool load_profile(const fs::path& path)
     }
     catch (const json::parse_error& error)
     {
-        LOG_ERRORF("[Config] %s: %s", path.u8string().c_str(), error.what());
+        LOG_ERRORF("[Config] %s: %s", path_to_utf8(path).c_str(), error.what());
         return false;
     }
     if (!data.is_object())
@@ -210,7 +214,7 @@ bool save_profile(const fs::path& path)
     wchar_t temporary[MAX_PATH]{};
     if (!GetTempFileNameW(path.parent_path().c_str(), L"bsc", 0, temporary))
     {
-        LOG_ERRORF("[Config] Could not create a temporary file for %s", path.u8string().c_str());
+        LOG_ERRORF("[Config] Could not create a temporary file for %s", path_to_utf8(path).c_str());
         return false;
     }
 
@@ -221,7 +225,7 @@ bool save_profile(const fs::path& path)
         return true;
 
     DeleteFileW(temporary);
-    LOG_ERRORF("[Config] Could not save %s", path.u8string().c_str());
+    LOG_ERRORF("[Config] Could not save %s", path_to_utf8(path).c_str());
     return false;
 }
 

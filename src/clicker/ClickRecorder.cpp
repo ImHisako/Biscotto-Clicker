@@ -94,7 +94,7 @@ size_t ClickRecorder::DelayCount()
 
 bool ClickRecorder::LoadFile(const std::string& name, const std::string& ext)
 {
-	std::ifstream f(biscotto::misc::exe_path / (name + ext));
+	std::ifstream f(biscotto::misc::exe_path / biscotto::path_from_utf8(name + ext));
 	if (!f)
 	{
 		LOG_ERROR("failed to open file");
@@ -124,19 +124,20 @@ bool ClickRecorder::LoadFile(const std::string& name, const std::string& ext)
 	return true;
 }
 
-void ClickRecorder::SaveFile(const std::string& name, const std::string& ext)
+bool ClickRecorder::SaveFile(const std::string& name, const std::string& ext)
 {
 	std::vector<float> delays;
 	{
 		std::lock_guard lock(m_recordMutex);
 		delays = biscotto::clickrecorder::click_delays;
 	}
-	std::ofstream output(biscotto::misc::exe_path / (name + ext));
+	std::ofstream output(biscotto::misc::exe_path / biscotto::path_from_utf8(name + ext));
 	for (const float delay : delays)
 		output << delay << '\n';
 	output.close();
 	if (!output)
 		LOG_ERROR("[Recorder] Could not save recording");
+	return static_cast<bool>(output);
 }
 
 void ClickRecorder::StartPlaybackThread()

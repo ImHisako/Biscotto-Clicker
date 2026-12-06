@@ -22,7 +22,7 @@ public:
 	size_t DelayCount();
 
 	bool LoadFile(const std::string& name, const std::string& ext = ".txt");
-	void SaveFile(const std::string& name, const std::string& ext = ".txt");
+	bool SaveFile(const std::string& name, const std::string& ext = ".txt");
 
 public:
 	void StartPlaybackThread();

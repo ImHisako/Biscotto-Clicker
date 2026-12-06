@@ -73,7 +73,7 @@ void SoundPlayer::LoadSound(const fs::path& sound_file)
 	std::ifstream input(absolute_path, std::ios::binary | std::ios::ate);
 	if (!input)
 	{
-		LOG_ERRORF("[SoundPlayer] Could not open %s", absolute_path.u8string().c_str());
+		LOG_ERRORF("[SoundPlayer] Could not open %s", biscotto::path_to_utf8(absolute_path).c_str());
 		return;
 	}
 

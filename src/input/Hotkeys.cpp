@@ -50,10 +50,14 @@ void poll_key_binding()
     }
 }
 
-void toggle_recording()
+}
+
+void set_recording_enabled(bool requested)
 {
     using namespace clickrecorder;
-    if (enabled)
+    if (requested == enabled)
+        return;
+    if (!requested)
     {
         p_clickRecorder->StopRecordingThread();
         if (auto_unbind)
@@ -73,7 +77,6 @@ void toggle_recording()
         enabled = true;
         p_clickRecorder->StartRecordingThread();
     }
-}
 }
 
 void begin_key_binding(std::string& label, int& keycode)
@@ -112,7 +115,7 @@ void process_hotkeys()
         toggle_worker(clicker::r::right_enabled, *p_rightClicker);
 
     if (was_pressed(clickrecorder::keycode))
-        toggle_recording();
+        set_recording_enabled(!clickrecorder::enabled);
     if (was_pressed(clickrecorder::keycode_playback) && p_clickRecorder->DelayCount() >= 2)
     {
         clickrecorder::playback_enabled = !clickrecorder::playback_enabled;

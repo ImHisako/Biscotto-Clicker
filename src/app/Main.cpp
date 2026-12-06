@@ -2,21 +2,18 @@
 #include "app/Application.h"
 #include "common/Logger.h"
 
-#ifdef _DEBUG
-int main()
-#else
 int WINAPI WinMain(HINSTANCE, HINSTANCE, PSTR, int)
-#endif
 {
-	biscotto::Application application;
-
-	if (!application.Init())
-	{
-		LOG_ERROR("Failed to initialize");
-		return 1;
-	}
-
-	application.Run();
-
-	return 0;
+    try
+    {
+        biscotto::Application application;
+        application.Run();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        LOG_ERRORF("Could not run Biscotto Clicker: %s", error.what());
+        MessageBoxA(nullptr, error.what(), "Biscotto Clicker", MB_OK | MB_ICONERROR);
+        return 1;
+    }
 }

@@ -1,0 +1,294 @@
+import { Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
+import { Dashboard } from "dashboard-state.slint";
+import { Colors, ControlPanel, Detail, NavButton, Panel, Pill, SectionTitle } from "components.slint";
+
+export { Dashboard }
+
+export component BiscottoWindow inherits Window {
+    title: "Biscotto Clicker";
+    min-width: 860px;
+    min-height: 590px;
+    preferred-width: 1050px;
+    preferred-height: 720px;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+    background: Colors.base;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    property<int> page;
+    property<string> window-filter;
+    property<string> recording-name;
+    property<string> recording-extension: ".txt";
+
+    HorizontalLayout {
+        Rectangle {
+            width: 194px;
+            background: Colors.sidebar;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 9px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    min-height: 50px;
+                    max-height: 50px;
+                    Rectangle {
+                        width: 35px;
+                        height: 35px;
+                        y: (parent.height - self.height) / 2;
+                        background: Colors.amber;
+                        border-radius: 11px;
+                        Text {
+                            text: "B";
+                            color: #28170d;
+                            font-size: 20px;
+                            font-weight: 750;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: "Biscotto";
+                        color: Colors.text;
+                        font-size: 22px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle { height: 1px; background: Colors.outline; }
+                Rectangle { height: 10px; }
+                NavButton { text: "Clickers"; active: root.page == 0; clicked => { root.page = 0; } }
+                NavButton {
+                    text: "Target window";
+                    active: root.page == 1;
+                    clicked => {
+                        root.page = 1;
+                        Dashboard.refresh-windows();
+                    }
+                }
+                NavButton { text: "Profiles"; active: root.page == 2; clicked => { root.page = 2; Dashboard.refresh-profiles(); } }
+                NavButton { text: "Recorder"; active: root.page == 3; clicked => { root.page = 3; } }
+                NavButton { text: "Sound"; active: root.page == 4; clicked => { root.page = 4; Dashboard.refresh-sounds(); } }
+                NavButton { text: "Settings"; active: root.page == 5; clicked => { root.page = 5; } }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle { height: 1px; background: Colors.outline; }
+                Detail { text: "Version " + Dashboard.version; }
+            }
+        }
+        Rectangle { width: 1px; background: Colors.outline; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 23px;
+            spacing: 16px;
+            Panel {
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        horizontal-stretch: 1;
+                        Detail { text: "TARGET WINDOW"; color: Colors.amber; }
+                        Text {
+                            text: Dashboard.target-title;
+                            color: Colors.text;
+                            font-size: 17px;
+                            font-weight: 650;
+                            overflow: elide;
+                        }
+                    }
+                    Pill {
+                        caption: Dashboard.target-focused ? "In focus" : "Waiting for focus";
+                        active: Dashboard.target-focused;
+                    }
+                }
+            }
+            HorizontalLayout {
+                SectionTitle {
+                    text: ["Clickers", "Target window", "Profiles", "Recorder", "Sound", "Settings"][root.page];
+                    font-size: 29px;
+                    horizontal-stretch: 1;
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    padding-right: 8px;
+                    spacing: 14px;
+                    if root.page == 0: HorizontalLayout {
+                        spacing: 14px;
+                        ControlPanel {
+                            heading: "Left click";
+                            controls: Dashboard.left-controls;
+                            show-status: true;
+                            running: Dashboard.left-running;
+                            horizontal-stretch: 1;
+                        }
+                        ControlPanel {
+                            heading: "Right click";
+                            controls: Dashboard.right-controls;
+                            show-status: true;
+                            running: Dashboard.right-running;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    if root.page == 0 && Dashboard.hotbar-available: Panel {
+                        SectionTitle { text: "Permitted hotbar slots"; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for allowed[index] in Dashboard.hotbar: CheckBox {
+                                text: "\{index + 1}";
+                                checked: allowed;
+                                toggled => { Dashboard.change-slot(index, self.checked); }
+                            }
+                        }
+                    }
+                    if root.page == 0: ControlPanel {
+                        heading: "Double click";
+                        controls: Dashboard.double-controls;
+                    }
+                    if root.page == 1: Panel {
+                        SectionTitle { text: "Window selection"; }
+                        Detail { text: "Choose how Biscotto finds the window to click in."; }
+                        ComboBox {
+                            model: ["Active window", "Minecraft Java", "Custom window"];
+                            current-index: Dashboard.target-mode;
+                            selected => { Dashboard.change-target-mode(self.current-index); }
+                        }
+                        Detail { text: Dashboard.target-detail; }
+                    }
+                    if root.page == 1 && Dashboard.target-mode == 2: Panel {
+                        SectionTitle { text: "Available windows"; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> root.window-filter;
+                                placeholder-text: "Filter by title or window class";
+                                horizontal-stretch: 1;
+                                edited(value) => { Dashboard.filter-windows(value); }
+                            }
+                            Button { text: "Refresh"; clicked => { Dashboard.refresh-windows(); } }
+                        }
+                        if Dashboard.windows.length == 0: Detail { text: "No matching windows."; }
+                        for window[index] in Dashboard.windows: Button {
+                            text: window;
+                            clicked => { Dashboard.choose-window(index); }
+                        }
+                    }
+                    if root.page == 2: Panel {
+                        SectionTitle { text: "Saved profiles"; }
+                        if Dashboard.profiles.length == 0: Detail { text: "No profiles found next to the executable."; }
+                        for profile[index] in Dashboard.profiles: HorizontalLayout {
+                            spacing: 8px;
+                            Detail { text: profile; horizontal-stretch: 1; vertical-alignment: center; }
+                            Button { text: "Load"; clicked => { Dashboard.load-profile(index); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> Dashboard.profile-name;
+                                placeholder-text: "Profile name";
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: "Save profile";
+                                primary: true;
+                                enabled: Dashboard.profile-name != "";
+                                clicked => { Dashboard.save-profile(Dashboard.profile-name); }
+                            }
+                        }
+                    }
+                    if root.page == 3: Panel {
+                        HorizontalLayout {
+                            spacing: 25px;
+                            VerticalLayout {
+                                SectionTitle { text: Dashboard.recorder-status; }
+                                Detail { text: "Recording status"; }
+                            }
+                            VerticalLayout {
+                                SectionTitle { text: "\{Dashboard.recorded-clicks}"; }
+                                Detail { text: "Recorded clicks"; }
+                            }
+                            VerticalLayout {
+                                SectionTitle { text: Dashboard.average-cps; }
+                                Detail { text: "Average CPS"; }
+                            }
+                        }
+                    }
+                    if root.page == 3: Panel {
+                        SectionTitle { text: "Recording file"; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> root.recording-name;
+                                placeholder-text: "Recording name";
+                                horizontal-stretch: 1;
+                            }
+                            LineEdit {
+                                text <=> root.recording-extension;
+                                width: 75px;
+                                accessible-label: "File extension";
+                            }
+                            Button {
+                                text: "Load";
+                                enabled: root.recording-name != "";
+                                clicked => { Dashboard.read-recording(root.recording-name, root.recording-extension); }
+                            }
+                            Button {
+                                text: "Save";
+                                primary: true;
+                                enabled: root.recording-name != "" && Dashboard.recorded-delays > 0;
+                                clicked => { Dashboard.write-recording(root.recording-name, root.recording-extension); }
+                            }
+                        }
+                    }
+                    if root.page == 3: HorizontalLayout {
+                        spacing: 14px;
+                        ControlPanel { heading: "Recording"; controls: Dashboard.record-controls; horizontal-stretch: 1; }
+                        ControlPanel { heading: "Playback"; controls: Dashboard.playback-controls; horizontal-stretch: 1; }
+                    }
+                    if root.page == 4: Panel {
+                        SectionTitle { text: "Click sounds"; }
+                        if Dashboard.sound-files.length == 0: Detail { text: "Place WAV or RAW files next to the executable, then refresh."; }
+                        if Dashboard.sound-files.length > 1: VerticalLayout {
+                            spacing: 8px;
+                            Detail { text: "Mouse press"; }
+                            down-sound := ComboBox { model: Dashboard.sound-files; }
+                            Detail { text: "Mouse release (optional)"; }
+                            up-sound := ComboBox { model: Dashboard.sound-files; current-index: 0; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Button {
+                                    text: "Add sound pair";
+                                    primary: true;
+                                    enabled: down-sound.current-index > 0;
+                                    clicked => { Dashboard.add-sound(down-sound.current-index, up-sound.current-index); }
+                                }
+                                Button {
+                                    text: "Preview press";
+                                    enabled: down-sound.current-index > 0;
+                                    clicked => { Dashboard.preview-sound(down-sound.current-index); }
+                                }
+                            }
+                        }
+                        for pair[index] in Dashboard.sound-pairs: HorizontalLayout {
+                            spacing: 8px;
+                            Detail { text: pair; horizontal-stretch: 1; vertical-alignment: center; }
+                            Button { text: "Remove"; clicked => { Dashboard.remove-sound(index); } }
+                        }
+                        Button { text: "Refresh audio files"; clicked => { Dashboard.refresh-sounds(); } }
+                    }
+                    if root.page == 4: ControlPanel { heading: "Audio output"; controls: Dashboard.sound-controls; }
+                    if root.page == 5: HorizontalLayout {
+                        spacing: 14px;
+                        ControlPanel { heading: "Windows & input"; controls: Dashboard.input-controls; horizontal-stretch: 1; }
+                        ControlPanel { heading: "Jitter"; controls: Dashboard.jitter-controls; horizontal-stretch: 1; }
+                    }
+                    if root.page == 5: ControlPanel {
+                        heading: "Appearance";
+                        controls: Dashboard.appearance-controls;
+                    }
+                }
+            }
+            if Dashboard.notice != "": Detail { text: Dashboard.notice; color: Colors.amber; }
+        }
+    }
+}

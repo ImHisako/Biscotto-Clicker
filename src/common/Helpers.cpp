@@ -60,6 +60,17 @@ namespace biscotto
 		return ss.str();
 	}
 
+	std::filesystem::path path_from_utf8(std::string_view name)
+	{
+		return std::filesystem::path(std::u8string(name.begin(), name.end()));
+	}
+
+	std::string path_to_utf8(const std::filesystem::path& path)
+	{
+		const auto utf8 = path.u8string();
+		return std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size());
+	}
+
 	float random_float(float min, float max)
 	{
 		std::uniform_real_distribution<float> dis(min, max);

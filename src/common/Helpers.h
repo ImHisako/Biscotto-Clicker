@@ -16,6 +16,8 @@ namespace biscotto
 
 	// Returns executable path (including exe file name)
 	std::filesystem::path get_exe_path();
+	std::filesystem::path path_from_utf8(std::string_view name);
+	std::string path_to_utf8(const std::filesystem::path& path);
 
 	std::string get_date_str(std::string_view format);
 
