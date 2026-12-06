@@ -1,107 +1,93 @@
 #include "pch.h"
-#include "Jitter.h"
+#include "clicker/Jitter.h"
+
 #include "app/AppState.h"
-#include "clicker/ClickerSettings.h"
 #include "common/Helpers.h"
+
+#include <algorithm>
 
 Jitter::~Jitter()
 {
     StopThread();
 }
 
-void Jitter::DoJitter()
+void Jitter::DoJitter(HWND target, const biscotto::jitter::Settings& settings)
 {
-	std::unique_lock lock(m_mutex);
+    if (!target || (settings.intensity_x == 0 && settings.intensity_y == 0) ||
+        biscotto::random_int(1, 100) > settings.chance)
+        return;
 
-	if (m_threadFlag && biscotto::random_int(0, 100) < biscotto::jitter::chance)
-	{
-		SetJitterPos();
-		m_cv.notify_one();
-	}
+    POINT distance{};
+    do
+    {
+        distance.x = biscotto::random_int(-settings.intensity_x, settings.intensity_x);
+        distance.y = biscotto::random_int(-settings.intensity_y, settings.intensity_y);
+    } while (distance.x == 0 && distance.y == 0);
+
+    {
+        std::lock_guard lock(mutex_);
+        if (!running_)
+            return;
+        pending_ = Motion{target, distance};
+    }
+    wake_.notify_one();
 }
 
 void Jitter::StartThread()
 {
-    if (m_thread.joinable())
+    std::lock_guard lock(mutex_);
+    if (thread_.joinable())
         return;
-    m_threadFlag = true;
-	m_thread = std::thread(&Jitter::Thread, this);
+    running_ = true;
+    thread_ = std::thread(&Jitter::Run, this);
 }
 
 void Jitter::StopThread()
 {
     {
-        std::lock_guard lock(m_mutex);
-        m_threadFlag = false;
+        std::lock_guard lock(mutex_);
+        running_ = false;
+        pending_.reset();
     }
-
-    m_cv.notify_one();
-    if (m_thread.joinable())
-        m_thread.join();
+    wake_.notify_one();
+    if (thread_.joinable())
+        thread_.join();
 }
 
 bool Jitter::IsThreadAlive() const
 {
-    return m_threadFlag;
+    return running_;
 }
 
-void Jitter::Reset()
+void Jitter::Run()
 {
-    GetCursorPos(&m_origin);
-    m_dst = m_origin;
-    m_pt = m_origin;
-}
-
-void Jitter::MoveMouseX(int i)
-{
-    POINT p;
-    GetCursorPos(&p);
-    SetCursorPos(p.x + i, p.y);
-    m_pt.x += i;
-}
-
-void Jitter::MoveMouseY(int i)
-{
-    POINT p;
-    GetCursorPos(&p);
-    SetCursorPos(p.x, p.y + i);
-    m_pt.y += i;
-}
-
-void Jitter::SetJitterPos()
-{
-    Reset();
-    m_dst.x = m_origin.x + biscotto::random_int(-biscotto::jitter::intensity_X, biscotto::jitter::intensity_X);
-    m_dst.y = m_origin.y + biscotto::random_int(-biscotto::jitter::intensity_Y, biscotto::jitter::intensity_Y);
-}
-
-void Jitter::Thread()
-{
-    while (m_threadFlag)
+    std::unique_lock lock(mutex_);
+    while (running_)
     {
-		if (m_pt.x == m_dst.x && m_pt.y == m_dst.y)
-		{
-			std::unique_lock lock(m_mutex);
-			m_cv.wait(lock, [&] { return !m_threadFlag || (biscotto::jitter::enabled && GetAsyncKeyState(VK_LBUTTON) && biscotto::window_is_focused(biscotto::clicking_window)); });
+        wake_.wait(lock, [this] { return !running_ || pending_.has_value(); });
+        if (!running_)
+            return;
+
+        auto& motion = *pending_;
+        if (motion.target != biscotto::clicking_window || motion.target != GetForegroundWindow())
+        {
+            pending_.reset();
+            continue;
         }
 
-        if (!m_threadFlag)
-            break;
+        INPUT event{};
+        event.type = INPUT_MOUSE;
+        event.mi.dwFlags = MOUSEEVENTF_MOVE;
+        event.mi.dx = std::clamp(motion.remaining.x, -1L, 1L);
+        event.mi.dy = std::clamp(motion.remaining.y, -1L, 1L);
+        motion.remaining.x -= event.mi.dx;
+        motion.remaining.y -= event.mi.dy;
+        if (SendInput(1, &event, sizeof(event)) != 1 || (motion.remaining.x == 0 && motion.remaining.y == 0))
+        {
+            pending_.reset();
+            continue;
+        }
 
-        //LOG_DEBUGF("moving mouse pt(%lu, %lu) dst(%lu, %lu)", m_pt.x, m_pt.y, m_dst.x, m_dst.y);
-
-        if (m_pt.x < m_dst.x) 
-            MoveMouseX(1);
-        else if (m_pt.x > m_dst.x) 
-            MoveMouseX(-1);
-
-        if (m_pt.y < m_dst.y) 
-            MoveMouseY(1);
-        else if (m_pt.y > m_dst.y) 
-            MoveMouseY(-1);
-
-        //LOG_DEBUGF("moved mouse pt(%lu, %lu) dst(%lu, %lu)", m_pt.x, m_pt.y, m_dst.x, m_dst.y);
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(biscotto::random_int(3, 10)));
+        wake_.wait_for(lock, std::chrono::milliseconds(biscotto::random_int(3, 10)), [this] { return !running_; });
     }
 }

@@ -16,10 +16,11 @@ namespace biscotto
         inline constexpr const char* randomization_options[]{
             "Randomizations", "Extra Randomizations", "No Randomizations",
         };
+        inline constexpr bool default_allow_visible_cursor = true;
 
         namespace r {
             inline bool right_enabled = false;
-            inline bool right_inventory = false;
+            inline bool right_inventory = default_allow_visible_cursor;
             inline bool right_only_inventory = false;
             inline int right_mincps = 10;
             inline int right_maxcps = 15;
@@ -35,7 +36,7 @@ namespace biscotto
         inline bool enabled                 = false;
         inline std::atomic_bool cursor_visible{false};
         inline bool blatant_mode            = false;
-        inline bool inventory               = false;
+        inline bool inventory               = default_allow_visible_cursor;
         inline bool slot_whitelist          = false;
         inline bool rmb_lock                = false;
         inline bool use_recorded_delays     = false;
@@ -67,6 +68,13 @@ namespace biscotto
 
     namespace jitter
     {
+        struct Settings
+        {
+            int intensity_x = 0;
+            int intensity_y = 0;
+            int chance = 0;
+        };
+
         inline bool enabled = false;
         inline int intensity_X = 3;
         inline int intensity_Y = 3;

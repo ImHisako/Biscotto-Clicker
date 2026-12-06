@@ -177,6 +177,9 @@ bool load_profile(const fs::path& path)
     // Older versions also wrote these aliases for right-click speed.
     read_field(data, "rcpsmin", clicker::r::right_mincps);
     read_field(data, "rcpsmax", clicker::r::right_maxcps);
+    clicker::inventory = clicker::default_allow_visible_cursor;
+    clicker::r::right_inventory = clicker::default_allow_visible_cursor;
+    clicker::r::right_only_inventory = false;
     clicker::randomization_mode = clicker::randomizations;
     clicker::r::randomization_mode = clicker::randomizations;
     visit_profile_fields([&](const std::string& key, auto& value) { read_field(data, key, value); });

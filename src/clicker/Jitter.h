@@ -1,41 +1,39 @@
 #pragma once
 
+#include "clicker/ClickerSettings.h"
+
 #include <Windows.h>
 #include <atomic>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 class Jitter
 {
 public:
-	~Jitter();
+    ~Jitter();
 
-	void DoJitter();
-
-	void StartThread();
-	void StopThread();
-	bool IsThreadAlive() const;
-
-private:
-	void MoveMouseX(int i);
-	void MoveMouseY(int i);
-
-	void Reset();
-	void SetJitterPos();
-
-	void Thread();
+    void DoJitter(HWND target, const biscotto::jitter::Settings& settings);
+    void StartThread();
+    void StopThread();
+    bool IsThreadAlive() const;
 
 private:
-	POINT m_origin = {};
-	POINT m_pt = {};
-	POINT m_dst = {};
+    struct Motion
+    {
+        HWND target;
+        POINT remaining;
+    };
 
-	std::atomic_bool m_threadFlag{false};
-	std::condition_variable m_cv;
-	std::mutex m_mutex;
-	std::thread m_thread;
+    void Run();
+
+    std::atomic_bool running_{false};
+    std::condition_variable wake_;
+    std::mutex mutex_;
+    std::optional<Motion> pending_;
+    std::thread thread_;
 };
 
 inline auto p_Jitter = std::make_unique<Jitter>();

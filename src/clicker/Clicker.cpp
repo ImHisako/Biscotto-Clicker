@@ -16,6 +16,9 @@ namespace
 using namespace std::chrono;
 using biscotto::input::mouse_button_is_down;
 
+// Leave one millisecond for counters that include both ends of a one-second window.
+constexpr auto cps_window = seconds(1) + milliseconds(1);
+
 struct ClickTiming
 {
     microseconds period;
@@ -38,8 +41,8 @@ public:
     ClickTiming Next(const Clicker::Settings& settings, steady_clock::time_point now)
     {
         using namespace biscotto::clicker;
-        const int minimum = std::max(1, settings.min_cps);
-        const CpsRange range{minimum, std::max(minimum, settings.max_cps), settings.timing_mode,
+        const int maximum = std::max(1, settings.max_cps);
+        const CpsRange range{std::clamp(settings.min_cps, 1, maximum), maximum, settings.timing_mode,
                              settings.prefer_higher_cps};
         if (range != active_range_ || now >= next_sample_)
         {
@@ -52,7 +55,7 @@ public:
             }
 
             active_range_ = range;
-            period_ = microseconds(static_cast<int>(1'000'000.0 / cps));
+            period_ = ceil<microseconds>(duration<double>(1.0 / cps));
             // Keep each sampled rate long enough to show up on a CPS meter.
             next_sample_ = now + seconds(1);
         }
@@ -231,33 +234,57 @@ void Clicker::Run()
             continue;
         }
 
-        const auto timing = pacing.Next(settings, steady_clock::now());
+        const auto now = steady_clock::now();
+        while (!recent_clicks_.empty() && recent_clicks_.front().release + cps_window <= now)
+            recent_clicks_.pop_front();
+
+        const auto timing = pacing.Next(settings, now);
         if (settings.activation_mode == 0 &&
             (!physical_press_in_progress || last_target != settings.target))
         {
             // The physical press already generated a click.
+            recent_clicks_.push_back({now, now});
             physical_press_in_progress = true;
             last_target = settings.target;
-            WaitUntil(steady_clock::now() + timing.period, timer.get());
+            WaitUntil(now + timing.period, timer.get());
             continue;
         }
         physical_press_in_progress = settings.activation_mode == 0;
 
-        const auto started = steady_clock::now();
+        const auto maximum = static_cast<size_t>(std::max(1, settings.max_cps));
+        auto earliest_release = steady_clock::time_point::min();
+        if (recent_clicks_.size() >= maximum)
+        {
+            const auto& previous = recent_clicks_[recent_clicks_.size() - maximum];
+            // A variable hold can bunch releases even when presses are evenly spaced.
+            earliest_release = previous.release + cps_window;
+            const auto earliest = std::max(previous.press + cps_window, earliest_release - timing.hold);
+            if (earliest > now)
+            {
+                WaitUntil(earliest, timer.get());
+                continue;
+            }
+        }
+
         if (!SendButton(settings, true))
         {
-            WaitUntil(started + timing.period, timer.get());
+            WaitUntil(now + timing.period, timer.get());
             continue;
         }
+        const auto started = steady_clock::now();
 
         const auto sounds = biscotto::clicksounds::pick_click_sounds();
         if (!sounds.first.empty())
             p_SoundPlayer->TriggerSoundPlay(sounds.first);
-        if (settings.jitter)
-            p_Jitter->DoJitter();
+        if (settings.jitter.chance > 0)
+            p_Jitter->DoJitter(settings.target, settings.jitter);
 
         WaitUntil(started + timing.hold, timer.get());
+        // Stopping the worker can interrupt the hold, but the release still counts.
+        if (steady_clock::now() < earliest_release)
+            std::this_thread::sleep_until(earliest_release);
         SendButton(settings, false);
+        recent_clicks_.push_back({started, steady_clock::now()});
         if (!sounds.second.empty())
             p_SoundPlayer->TriggerSoundPlay(sounds.second);
         WaitUntil(started + timing.period, timer.get());
@@ -280,7 +307,7 @@ void biscotto::clicker::publish_settings()
     left.lock_on_right_button = rmb_lock;
     left.restrict_slots = options_found && slot_whitelist;
     std::copy(std::begin(whitelisted_slots), std::end(whitelisted_slots), left.allowed_slots.begin());
-    left.jitter = jitter::enabled;
+    left.jitter = {jitter::intensity_X, jitter::intensity_Y, jitter::enabled ? jitter::chance : 0};
     p_clicker->UpdateSettings(left);
 
     Clicker::Settings right;

@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -28,7 +29,7 @@ public:
         bool lock_on_right_button = false;
         bool restrict_slots = false;
         std::array<bool, 9> allowed_slots{};
-        bool jitter = false;
+        biscotto::jitter::Settings jitter;
     };
 
     explicit Clicker(int mouse_button);
@@ -40,6 +41,12 @@ public:
     void UpdateSettings(const Settings& settings);
 
 private:
+    struct ClickTimes
+    {
+        std::chrono::steady_clock::time_point press;
+        std::chrono::steady_clock::time_point release;
+    };
+
     void Run();
     bool CanClick(const Settings& settings) const;
     bool SendButton(const Settings& settings, bool down) const;
@@ -47,6 +54,7 @@ private:
 
     const int mouse_button_;
     Settings settings_;
+    std::deque<ClickTimes> recent_clicks_;
     std::mutex mutex_;
     const HANDLE stop_event_;
     std::atomic_bool running_{false};
